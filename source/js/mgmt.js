@@ -5701,20 +5701,26 @@
     const results = D.loadResults();
     body.innerHTML = `
     <div class="glass gold-border" style="margin-bottom:16px">
-      <div class="card-head"><span class="ic">⛳</span><h3>نتایج مسابقات</h3><span class="tag">ثبت شرکت‌کنندگان + نفرات برتر + امتیاز خودکار</span></div>
+      <div class="card-head"><span class="ic">⛳</span><h3>مسابقات باز</h3><span class="tag">ثبت شرکت‌کنندگان + نفرات برتر + امتیاز خودکار</span></div>
       <div id="mr-tours" style="margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px"></div>
     </div>
     <div class="glass">
-      <div class="card-head"><span class="ic">📋</span><h3>نتایج ثبت‌شده</h3><span class="tag">${D.fa(Object.keys(results).length)} مسابقه</span></div>
+      <div class="card-head"><span class="ic">📋</span><h3>نتایج ثبت‌شده</h3><span class="tag">${D.fa(Object.keys(results).filter(k => results[k] && results[k].endedAt).length)} مسابقهٔ ثبت نهایی</span></div>
       <div id="mr-list" style="margin-top:8px"></div>
     </div>`;
 
     // ── ۱) لیست همهٔ مسابقات با دکمهٔ نتایج ──
     const toursBox = $('#mr-tours');
-    /* FIX_RESULTS_VISIBLE: قبلاً مسابقات ثبت‌نهایی‌شده از این فهرست حذف می‌شدند و کاربر
-       فکر می‌کرد «مسابقه‌ام غیب شد». حالا همه می‌آیند، فقط با وضعیت روشن و برچسب.
-       (کارت‌های باز اول، بعد ثبت‌نهایی‌ها — با شمارندهٔ روشن.) */
-    const openTours = S.tournaments.slice();
+    /* RESULTS_SPLIT_V2 — بازگشت به رفتار موردانتظار کاربر:
+       • کادر بالا فقط مسابقاتِ «باز» (بدون endedAt) را نشان می‌دهد؛
+       • هر مسابقه‌ای که «ثبت نهایی» شود از این کادر خارج و فقط در «نتایج ثبت‌شده» پایین می‌آید.
+       علت باگ قبلی: در نسخهٔ 8c09e9c برای رفع «مسابقه‌ام غیب شد» همهٔ مسابقات را در کادر بالا
+       گذاشتم و شرط فیلتر را برداشتم؛ نتیجه این شد که بسته‌ها دو جا دیده می‌شدند. */
+    const _closed = t => !!(results[t[0]] && results[t[0]].endedAt);
+    const openTours = S.tournaments.filter(t => !_closed(t));
+    const closedTours = S.tournaments.filter(_closed);
+    /* در جریان = نتیجه دارد ولی بسته نشده → اول؛ بعد مسابقات دست‌نخورده */
+    openTours.sort((a, b) => (results[b[0]] ? 1 : 0) - (results[a[0]] ? 1 : 0));
     toursBox.innerHTML = openTours.length ? openTours.map(t => {
       const pr = D.prizesOf(t);
       const j = D.jalaliInfo(D.dateFrom(t[5]));
@@ -5735,7 +5741,11 @@
           ${has ? `<button class="btn sm danger" data-mrdel="${t[0]}">🗑</button>` : ''}
         </div>
       </div>`;
-    }).join('') : '<div style="color:var(--muted);font-size:12.5px;padding:10px">هنوز مسابقه‌ای ثبت نشده — از تب «مسابقات» یکی بسازید.</div>';
+    }).join('') : `<div style="color:var(--muted);font-size:12.5px;padding:10px;line-height:1.9">
+        ${closedTours.length
+          ? `✔ همهٔ ${D.fa(closedTours.length)} مسابقه ثبت نهایی شده‌اند و در بخش «نتایج ثبت‌شده» پایین هستند.<br>برای مسابقهٔ جدید، از تب «مسابقات» یکی بسازید.`
+          : 'هنوز مسابقه‌ای وجود ندارد — از تب «مسابقات» یکی بسازید.'}
+      </div>`;
     $$('#mr-tours [data-mrset]').forEach(b => b.addEventListener('click', () => {
       const t = S.tournaments.find(x => x[0] === +b.dataset.mrset);
       if (t) openParticipantsModal(t, () => { APP.go('mgmt'); mgmtTab = 'results'; });
@@ -5760,7 +5770,10 @@
     renderSavedResults();
     function renderSavedResults(){
       const r = D.loadResults();
-      const keys = Object.keys(r);
+      /* RESULTS_SPLIT_V2: «نتایج ثبت‌شده» فقط مسابقات بسته (endedAt) را نشان می‌دهد.
+         مسابقهٔ در جریان (نتیجه دارد ولی بسته نشده) بالای صفحه، در کادر «مسابقات باز» است —
+         یک مسابقه هرگز هم بالا و هم پایین دیده نمی‌شود. */
+      const keys = Object.keys(r).filter(k => r[k] && r[k].endedAt);
       $('#mr-list').innerHTML = keys.length ? keys.map(tid => {
         const t = S.tournaments.find(x => x[0] === +tid);
         if (!t) return '';
@@ -5775,14 +5788,22 @@
           <span class="chip dim">🕒 شروع ${fmtT(res.startedAt)}</span>
           <span class="chip gold">🏁 پایان ${fmtT(res.endedAt)}</span>
           <span style="flex:1"></span>
+          <button class="btn sm ghost" data-mrscard="${tid}" title="نمایش/ویرایش اسکورکارت مسابقه">📋 اسکورکارت</button>
           <button class="btn sm ghost" data-mrrep="${tid}" title="گزارش مسابقه + جریمه/حذف بازیکن">✏️ ویرایش</button>
           ${+t[2] === 1 ? `<button class="btn sm ghost" data-mrnational="${tid}">🏅 مقام‌های ۱ تا ۵ کشوری</button>` : ''}
           <button class="btn sm" data-mrstory="${tid}" title="عکس استوری اینستاگرام (۱۰۸۰×۱۹۲۰) — دانلود/اشتراک" style="background:linear-gradient(135deg,#d62976,#fa7e1e);color:#fff;font-weight:800;font-size:10px;padding:4px 9px">📱 استوری</button>
         </div>`;
-      }).join('') : '<div style="color:var(--muted);font-size:12.5px;padding:8px">هنوز نتیجه‌ای ثبت نشده است — از کادر بالا شروع کنید.</div>';
+      }).join('') : `<div style="color:var(--muted);font-size:12.5px;padding:8px;line-height:1.9">
+        هنوز مسابقه‌ای «ثبت نهایی» نشده است.<br>
+        مسابقاتی که نتیجه دارند ولی هنوز بسته نشده‌اند، در کادر «مسابقات باز» بالا هستند — با دکمهٔ «🏁 ثبت نهایی مسابقه» بسته می‌شوند و به اینجا می‌آیند.
+      </div>`;
       $$('#mr-list [data-mrnational]').forEach(b => b.addEventListener('click', () => {
         const t=S.tournaments.find(x => +x[0] === +b.dataset.mrnational);
         if(t) editNationalPlaces(t,renderSavedResults);
+      }));
+      $$('#mr-list [data-mrscard]').forEach(b => b.addEventListener('click', () => {
+        const t = S.tournaments.find(x => +x[0] === +b.dataset.mrscard);
+        if (t) openScoreWizard(t);
       }));
       $$('#mr-list [data-mrrep]').forEach(b => b.addEventListener('click', () => {
         const t = S.tournaments.find(x => x[0] === +b.dataset.mrrep);

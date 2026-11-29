@@ -4610,5 +4610,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
     isAdmin: () => isAdmin(currentUser),
     users: { list: loadUsers, save: saveUsers, seed: seedUsers, rec: userRec, isMain, isAdmin, label: userLabelFor },
     paClubMerged, paClubCardHtml, paSvgDonut, paData,
+    /* قلاب تست: اجازهٔ اجرای صفحه‌ها بدون پوستهٔ ورود (فقط برای e2e/jsdom) */
+    _test: { pageMatch, pagePlayer, enterApp, go, setMatchSel: (id) => { matchSel = +id; } },
   };
 })();

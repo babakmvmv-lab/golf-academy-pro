@@ -2377,7 +2377,7 @@ const sp = $('#st-podium');
       nameOf: pid => D.nameOf(pid),
     }) : null;
     const _wd = (_res.withdrawn && typeof _res.withdrawn === 'object') ? _res.withdrawn : {};
-    const cards = (_ana ? _ana.total.filter(r => r.nH > 0).map(r => ({ pid: r.pid, strokes: r.strokes, total: r.total, par: r.par, vspar: r.diff, bird: 0, multi: true, days: r.perDay })) : S.scorecards.filter(c => c.tour === matchSel).map(c => {
+    const cards = (_ana ? _ana.total.filter(r => r.nH > 0).map(r => ({ pid: r.pid, strokes: r.strokes, total: r.total, par: r.par, vspar: r.diff, bird: r.bird || 0, multi: true, days: r.perDay })) : S.scorecards.filter(c => c.tour === matchSel).map(c => {
       const pars = D.parsOf(t[3]);
       const hs = (D.tourHoleIds ? D.tourHoleIds(t) : Array.from({length: t[4]}, (_,i)=>i+1));
       let bird = 0;
@@ -2397,7 +2397,7 @@ const sp = $('#st-podium');
       <span class="lbl">🥇 مسابقه:</span>
       <select class="sel" id="mt-sel">${S.tournaments.map(x => `<option value="${x[0]}" ${x[0]===matchSel?'selected':''}>${esc(x[1])}</option>`).join('')}</select>
       ${D.isMiniTour && D.isMiniTour(t) ? '' : `<span class="chip gold">⛳ ${esc(D.COURSE_NAME[t[3]])}</span>`}
-      <span class="chip blue">${D.isMultiDay && D.isMultiDay(t) ? D.fa(D.tourDaysOf(t).length) + ' روزه' : D.fa(t[4]) + ' حفره'}</span>
+      <span class="chip blue">${D.isMultiDay && D.isMultiDay(t) ? D.fa(D.tourPlayCount(t)) + ' روز مسابقه' : D.fa(t[4]) + ' حفره'}</span>
       <span class="chip purple">${D.isMiniTour && D.isMiniTour(t) ? '⛳ مینی گلف' : ('سطح ' + D.fa(t[2]))}</span>
       <span class="chip dim">${D.fa(info.dd)} ${info.monthFa} ${D.fa(info.yy)}</span>
       <div style="flex:1"></div>
@@ -2407,7 +2407,7 @@ const sp = $('#st-podium');
       <span style="font-size:22px;line-height:1">🏁</span>
       <div style="font-size:12.5px;line-height:2">
         <b style="color:var(--gold-l)">این مسابقه ثبت شده، اما هنوز اسکورکارتی برایش ثبت نهایی نشده.</b><br>
-        <span style="color:var(--muted)">📅 ${D.fa(info.dd)} ${info.monthFa} ${D.fa(info.yy)} • ${D.isMultiDay && D.isMultiDay(t) ? D.fa(D.tourDaysOf(t).length) + ' روزه' : D.fa(t[4]) + ' حفره'} • مجموع پار ${D.fa(D.tourParTotal ? D.tourParTotal(t) : '—')}
+        <span style="color:var(--muted)">📅 ${D.fa(info.dd)} ${info.monthFa} ${D.fa(info.yy)} • ${D.isMultiDay && D.isMultiDay(t) ? D.fa(D.tourPlayCount(t)) + ' روز مسابقه' : D.fa(t[4]) + ' حفره'} • مجموع پار ${D.fa(D.tourParTotal ? D.tourParTotal(t) : '—')}
         ${Object.keys(_wd).length ? ' • ' + D.fa(Object.keys(_wd).length) + ' انصراف ثبت‌شده' : ''}</span><br>
         <span style="color:var(--muted)">جدول رتبه‌بندی، قهرمان و پرنده‌ها به‌محض تکمیل کارت‌ها توسط مدیر، خودکار پر می‌شود.</span>
       </div>
@@ -2455,7 +2455,7 @@ const sp = $('#st-podium');
       ['👥','شرکتکنندگان', cards.length, 'var(--purple)'], ['👑','قهرمان', winner ? esc(A.LB.find(r=>r.pid===winner.pid)?.name || D.nameOf(winner.pid)) : '—', 'var(--gold)'],
       ['🏆','اسکور قهرمان', winner ? D.fa(winner.total) + ' ضربه' : '—', 'var(--gold-l)'], ['⛳','پار', D.fa(cards[0] ? cards[0].par : (D.tourParTotal ? D.tourParTotal(t) : '')), 'var(--teal)'],
       ['🐦','کل پرندهها', totalBird, 'var(--green-l)'], ['🌋','سختترین حفره', hardest ? 'ح' + D.fa(hardest.h) : '—', 'var(--red)'],
-      ['📉','میانگین vs پار', cards.length ? (avgVspar>0?'+':'') + D.fa(avgVspar.toFixed(2)) : '—', 'var(--blue)'], ['🏌️','میدان', D.isMultiDay && D.isMultiDay(t) ? D.fa(D.tourDaysOf(t).length) + ' روز / ' + D.fa(t[4]) + ' حفره' : D.fa(t[4]) + ' حفره', 'var(--orange)'],
+      ['📉','میانگین vs پار', cards.length ? (avgVspar>0?'+':'') + D.fa(avgVspar.toFixed(2)) : '—', 'var(--blue)'], ['🏌️','میدان', D.isMultiDay && D.isMultiDay(t) ? D.fa(D.tourPlayCount(t)) + ' روز / ' + D.fa(t[4]) + ' حفره' : D.fa(t[4]) + ' حفره', 'var(--orange)'],
     ];
     $('#mt-stats').innerHTML = st.map(([ic,lbl,val,col]) => `
       <div class="glass stat" style="min-height:88px">
@@ -2812,7 +2812,7 @@ const sp = $('#st-podium');
       const d = D.dateFrom(days.length ? days[0].d : t[5]);
       const end = days.length ? D.dateFrom(days[days.length - 1].d) : d;
       const extra = days.length
-        ? `${D.fa(days.length)} روزه • ${D.fa(days.reduce((a, x) => a + x.holeIds.length, 0))} میدان • ${esc(D.COURSE_NAME[days[0].course] || '—')}`
+        ? `${D.fa(D.tourPlayCount ? D.tourPlayCount(t) : days.length)} روز مسابقه • ${D.fa(days.reduce((a, x) => a + x.holeIds.length, 0))} میدان • ${esc(D.COURSE_NAME[days[0].course] || '—')}`
         : `${esc(D.COURSE_NAME[t[3]]||'—')} • ${D.fa(t[4])} حفره`;
       ev({ d, end, name: t[1], type: 'مسابقه', col: t[2]===4?'purple':t[2]===1?'gold':t[2]===2?'green':'blue',
            kind: 'مسابقه', icon: '🏆', extra });

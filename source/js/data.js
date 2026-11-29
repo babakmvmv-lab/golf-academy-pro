@@ -467,34 +467,66 @@
      ═════════════════════════════════════════════════════════════════════════ */
   /* روزها فقط وقتی معنا دارند که «بیش از یک روز» تعریف شده باشد؛ یک روز = رفتار قدیمی.
      (روز تک‌نفره هم پذیرفته می‌شود ولی مسابقه را چندروزه نمی‌کند.) */
-  function tourDaysOf(t){
+  /* DAY_KIND_V1 — نوعِ هر روز مسابقه
+     • play      → روز مسابقه (امتیاز دارد، اسکور می‌گیرد)   [پیش‌فرض]
+     • entry / practice / cup / meeting / free → روز غیرمسابقه
+     نگاشت برچسب‌های فارسی برنامه به نوع: */
+  const DAY_KINDS = ['play', 'entry', 'practice', 'cup', 'meeting', 'free'];
+  const DAY_KIND_FA = { play:'مسابقه', entry:'ورود', practice:'تمرین', cup:'اهدای جام', meeting:'جلسه', free:'آزاد' };
+  const DAY_LABEL_KIND = { 'ورود':'entry', 'مسابقه':'play', 'تمرین':'practice', 'اهدای جام':'cup', 'جلسه':'meeting', 'آزاد':'free', 'کلاس':'practice', 'تور':'play', 'مراسم':'cup' };
+  function dayKindOf(label){
+    const k = DAY_LABEL_KIND[String(label || '').trim()];
+    return DAY_KINDS.indexOf(k) >= 0 ? k : 'play';
+  }
+  function dayKindFa(k){ return DAY_KIND_FA[k] || DAY_KIND_FA.play; }
+
+  /* روزهای «مسابقه» (play) — همان روزهایی که اسکور و رتبه‌بندی دارند.
+     اگر مسابقه هیچ روز play نداشته باشد (چندروزهٔ قدیمی/داده‌ناقص) همهٔ روزها play حساب می‌شوند. */
+  /* همهٔ روزهای تعریف‌شده (مسابقه و غیرمسابقه) — برای نمایش برنامه/تقویم */
+  function tourAllDays(t){
     const list = (t && Array.isArray(t.days)) ? t.days.filter(d => d && Array.isArray(d.holeIds) && d.holeIds.length) : [];
     return list.map((d, i) => ({
       d: String(d.d || (t[5] || '')).slice(0, 10),
       course: d.course != null ? +d.course : +t[3],
       holeIds: d.holeIds.map(Number).filter(n => n >= 1),
       label: d.label || ('روز ' + fa(i + 1)),
+      kind: d.kind || dayKindOf(d.label),
+      idx: i,
     }));
   }
-  function isMultiDay(t){ return tourDaysOf(t).length > 1; }
+  /* روزهایی که واقعاً «بازی» می‌شوند — تنها منبع موتور رتبه‌بندی و پار.
+     DAY_KIND_V1: روزهای «ورود/تمرین/…» از days حذف می‌شوند تا میدان و امتیاز نگیرند.
+     محافظ: اگر هیچ روزِ play نماند (دادهٔ ناقص/قدیمی)، همهٔ روزهای دارای میدان play حساب می‌شوند. */
+  function tourDaysOf(t){
+    const all = tourAllDays(t);
+    const play = all.filter(d => d.kind === 'play');
+    return play.length ? play : all;
+  }
+  function tourPlayDays(t){ return tourDaysOf(t); }
+  function tourPlayCount(t){ return tourDaysOf(t).length; }
+  function dayIdxOf(t, dayIdx){ return tourDaysOf(t)[dayIdx] || null; }
+  /* چندروزه؟ بر اساس تعداد «روزهای مسابقه» است، نه کل بازه.
+     مسابقه‌ای که ۶ روز طول می‌کشد ولی فقط ۴ روز آن مسابقه است، «۴ روزه» است. */
+  function isMultiDay(t){ return tourPlayDays(t).length > 1; }
   /* میدان‌های کل مسابقه (همهٔ روزها با هم، بدون تکرار) */
   function tourAllHoleIds(t){
-    const days = tourDaysOf(t);
-    if (!isMultiDay(t)) return tourHoleIds(t);
+    const all = tourDaysOf(t);
+    if (all.length <= 1) return tourHoleIds(t);
+    const days = tourPlayDays(t);   /* فقط روزهای مسابقه */
     const seen = new Set(), out = [];
     days.forEach(d => d.holeIds.forEach(h => { if (!seen.has(h)){ seen.add(h); out.push(h); } }));
     return out;
   }
   /* پارِ هر (روز، میدان) — از زمینِ همان روز. برای همهٔ بازیکنان یکسان است. */
   function dayPars(t, dayIdx){
-    const day = tourDaysOf(t)[dayIdx];
+    const day = tourPlayDays(t)[dayIdx];
     if (!day) return [];
     const pars = parsOf(day.course) || [];
     return day.holeIds.map(h => +pars[h - 1] || 4);
   }
   /* جمع پارِ یک روز و جمع پارِ کل مسابقه (کل = مجموع روزها) */
   function dayParTotal(t, dayIdx){
-    const pars = parsOf((tourDaysOf(t)[dayIdx] || {}).course) || [];
+    const pars = parsOf((tourPlayDays(t)[dayIdx] || {}).course) || [];
     return (tourDaysOf(t)[dayIdx] ? tourDaysOf(t)[dayIdx].holeIds : []).reduce((a, h) => a + (+pars[h - 1] || 4), 0);
   }
   function tourParTotal(t){
@@ -585,7 +617,11 @@
     if (multi){
       days.forEach((d, i) => {
         const pars = parsOf(d.course) || [];
-        d.holeIds.forEach(h => { holePar[h] = +pars[h - 1] || 4; holeDay[h] = i; });
+        d.holeIds.forEach(h => {
+          /* اگر همان میدان در چند روز تکرار شود، پارِ روز اول مرجع است */
+          if (holePar[h] === undefined) holePar[h] = +pars[h - 1] || 4;
+          if (holeDay[h] === undefined) holeDay[h] = i;
+        });
       });
     } else {
       const pars = parsOf(t[3]) || [];
@@ -593,6 +629,9 @@
     }
     const dayHoles = days.length ? days.map(d => d.holeIds) : [tourHoleIds(t)];
 
+    /* BUGFIX_MULTIDAY_STROKES: قبلاً کلید strokes با «شمارهٔ میدان» بود، پس اگر همان میدان
+       (مثلاً میدان‌های ۱ تا ۳) در چند روز بازی می‌شد، ضربه‌های روزهای بعد نادیده گرفته می‌شدند.
+       حالا کلید ترکیبیِ «روز:میدان» است تا هر روز جدا جمع شود. */
     const rowsOf = (pid, slot, dayFilter) => {
       const strokes = {};
       let played = 0, total = 0, par = 0;
@@ -602,14 +641,38 @@
         Object.keys(v.strokes || {}).forEach(h => {
           const hv = +v.strokes[h];
           if (!Number.isFinite(hv) || hv <= 0) return;
-          if (holePar[h] === undefined) return;     /* میدانِ این مسابقه نیست */
-          if (strokes[h] !== undefined) return;      /* تکرار: اولی */
-          strokes[h] = hv; played++; total += hv; par += holePar[h];
+          const ph = holePar[h];
+          if (ph === undefined) return;             /* میدانِ این مسابقه نیست */
+          const key = multi ? (day + ':' + h) : String(h);
+          if (strokes[key] !== undefined) return;   /* تکرار همان روز/میدان */
+          strokes[key] = hv; played++; total += hv; par += ph;
         });
       });
-      return { strokes, played, total, par, diff: total - par };
+      /* holesByH: نگاشت «شمارهٔ میدان → ضربه» برای نمایش (جدول میدان‌به‌میدان).
+         در چندروزه اگر میدانی تکرار شده باشد، ضربهٔ همان روز آخر می‌ماند — نمایش فقط. */
+      const holesByH = {};
+      Object.keys(strokes).forEach(k => { const h = multi ? k.split(':')[1] : k; holesByH[h] = strokes[k]; });
+      return { strokes, holesByH, played, total, par, diff: total - par };
     };
 
+    /* BUGFIX_MULTIDAY_BIRDIES: پیش از این پنل عضو «پرنده‌ها» را برای مسابقهٔ چندروزه صفر
+       نشان می‌داد. حالا از همان کارت‌ها و پارِ همان روز شمرده می‌شود. */
+    const birdiesOf = (pid) => {
+      const slot = byPid.get(String(pid)); if (!slot) return 0;
+      let n = 0;
+      slot.days.forEach((v, day) => {
+        const d = multi ? days[day] : null;
+        const pars = d ? (parsOf(d.course) || []) : (parsOf(t[3]) || []);
+        Object.keys(v.strokes || {}).forEach(h => {
+          const hv = +v.strokes[h];
+          if (!Number.isFinite(hv) || hv <= 0) return;
+          if (holePar[h] === undefined) return;
+          const p = pars[+h - 1];
+          if (p && hv === +p - 1) n++;
+        });
+      });
+      return n;
+    };
     const mkRow = (pid, name) => {
       const slot = byPid.get(String(pid)) || null;
       const all = rowsOf(pid, slot, null);
@@ -620,7 +683,7 @@
         pid, name, free: String(pid).startsWith('free:'),
         total: all.total, par: all.par, diff: all.diff, nH: all.played,
         daysPlayed, perDay, lastDay: lastDayIdx >= 0 ? perDay[lastDayIdx] : null,
-        strokes: all.strokes,
+        strokes: all.strokes, bird: birdiesOf(pid),
       };
     };
 
@@ -674,7 +737,7 @@
         if (!d || !d.played) return;
         const w = wd[String(pid)];
         rows.push({ pid, name: row.name, free: row.free, total: d.total, par: d.par, diff: d.diff, nH: d.played,
-                    strokes: d.strokes, withdrawn: !!w });
+                    strokes: d.strokes, holesByH: d.holesByH, withdrawn: !!w });
       });
       const live = rows.filter(r => !r.withdrawn).sort(cmp);
       assignRanks(live);
@@ -686,7 +749,7 @@
         holeIds: hs,
         par: dayHoles[i].reduce((a, h) => a + (holePar[h] || 0), 0),
         rows: live.concat(rows.filter(r => r.withdrawn)),
-        complete: rows.filter(r => !r.withdrawn).length > 0 && hs.every(h => rows.some(r => r.strokes[h] != null)),
+        complete: rows.filter(r => !r.withdrawn).length > 0 && hs.every(h => rows.some(r => r.strokes[h] != null || r.strokes[i + ':' + h] != null)),
       };
     });
 
@@ -1726,6 +1789,7 @@
     loadHiddenTours, saveHiddenTours, isTourHidden, visibleTours, holeCap, tourRuleOf,
     loadDelActs, saveDelActs, loadExtraTours, prizesOf,
     parsOf, PAR_MAP, indexOf, INDEX_MAP, COURSE_INDEX, distancesOf, SCALE, scaleStep, scaleIndex, scaleVsPar, holeName, tourHoleIds, tourPars, tourDaysOf, isMultiDay, tourAllHoleIds, dayPars, dayParTotal, tourParTotal,
+    tourPlayDays, tourPlayCount, dayIdxOf, dayKindOf, dayKindFa, DAY_KINDS, DAY_KIND_FA, tourAllDays,
     tourHoleLayout, rankTournament, tourWithdrawn, isWithdrawn, withdrawInfo, setWithdrawn, loadCourseOverride, loadTourOverride, applyCourseOverrides,
     courseIdOf, isArchivedCourse, courseRecords, courseById, createCourse, updateCourse, archiveCourse, restoreCourse,
     compute, careerStats, nationalPlaces, loadState, loadPlayers, loadCustomPlayers, customPlayerOffsets, loadPlayerUsers, savePlayerUsers,

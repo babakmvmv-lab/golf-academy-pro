@@ -2914,12 +2914,13 @@
   function multiDayBoxHtml(days, courses){
     const n = days.length;
     const parOf = d => (D.parsOf(d.course) || []).filter((_p, i) => d.holeIds.indexOf(i + 1) >= 0).reduce((a, p) => a + (+p || 4), 0);
-    return `<div class="form-section" style="margin-top:6px">🗓 میدان‌های هر روز <span class="chip gold" style="font-size:10px">برای همهٔ بازیکنان یکسان</span></div>
-      <div style="font-size:11px;color:var(--muted);margin:2px 0 8px">اگر مسابقه چندروزه است، برای هر روز زمین و میدان‌های همان روز را مشخص کنید. روز دوم به بعد می‌تواند متفاوت باشد — ولی برای همهٔ بازیکنان همان روز یکسان است. یک‌روزه را خالی بگذارید تا از «میدان‌های مسابقه» بالا استفاده شود.</div>
+    const dayNo = d => (d.idx != null ? d.idx : days.indexOf(d)) + 1;   /* شمارهٔ روز در بازهٔ کامل */
+    return `<div class="form-section" style="margin-top:6px" id="mt-days-title">🗓 میدان‌های هر روز مسابقه <span class="chip gold" style="font-size:10px">برای همهٔ بازیکنان یکسان</span></div>
+      <div style="font-size:11px;color:var(--muted);margin:2px 0 8px">فقط روزهایی که در «برنامه» نوع <b style="color:var(--gold-l)">مسابقه</b> دارند اینجا می‌آیند. برای هر روز زمین و میدان‌های همان روز را مشخص کنید — برای همهٔ بازیکنان همان روز یکسان است. یک‌روزه را خالی بگذارید تا از «میدان‌های مسابقه» بالا استفاده شود.</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:9px">
       ${days.map((d, i) => `<div class="md-day" data-day="${i}" style="border:1px solid rgba(212,175,55,.28);border-radius:12px;padding:9px 10px;background:rgba(212,175,55,.04)">
         <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
-          <b style="font-size:11.5px;color:var(--gold-l)">روز ${D.fa(i + 1)}</b>
+          <b style="font-size:11.5px;color:var(--gold-l)">روز ${D.fa(dayNo(d))}</b>
           <span style="font-size:10px;color:var(--muted)">${D.fa((D.jalaliInfo(new Date(D.dateFrom(d.d)))).dd)} ${(D.jalaliInfo(new Date(D.dateFrom(d.d)))).monthFa}</span>
           <span class="chip ${d.holeIds.length ? 'green' : 'dim'}" style="font-size:9.5px;margin-inline-start:auto" data-md-chip="${i}">${d.holeIds.length ? D.fa(d.holeIds.length) + ' میدان' : 'غیرفعال'}</span>
         </div>
@@ -2997,15 +2998,18 @@
     return days;
   }
   /* روزهای پیش‌فرض از بازهٔ شروع/پایان: هر روز = کل میدان‌های مسابقه روی زمینِ اصلی */
-  function defaultDays(startISO, endISO, course, holeIds){
+  function defaultDays(startISO, endISO, course, holeIds, kinds){
     const n = Math.max(1, Math.min(14, Math.round((D.dateFrom(endISO) - D.dateFrom(startISO)) / 86400000) + 1));
     const out = [];
     for (let i = 0; i < n; i++){
       const iso = new Date(D.dateFrom(startISO).getTime() + i * 86400000).toISOString().slice(0, 10);
-      out.push({ d: iso, course: +course, holeIds: (holeIds || []).slice(), label: 'روز ' + D.fa(i + 1) });
+      out.push({ d: iso, course: +course, holeIds: (holeIds || []).slice(),
+        label: 'روز ' + D.fa(i + 1), kind: (kinds && kinds[i]) || 'play', idx: i });
     }
     return out;
   }
+  /* تعداد روزهای «مسابقه» در یک آرایهٔ روز — همان تعدادی که در جدول و رتبه‌بندی می‌آید */
+  function playDaysCount(days){ const p = (days || []).filter(d => (d.kind || 'play') === 'play'); return p.length; }
 
   function mgmtTournaments(body){
     const S = gstate().S;
@@ -3095,24 +3099,54 @@
         return Math.max(1, Math.min(14, Math.round((D.dateFrom($('#mt-end')._value()) - D.dateFrom($('#mt-start')._value()))/86400000) + 1));
       } catch(e){ return 1; }
     }
+    /* DAY_KIND_V1 — «برنامهٔ روزانه» تنها منبعِ حقیقت برای نوع هر روز است.
+       انتخاب «مسابقه» ⇒ آن روز میدان می‌گیرد و در رتبه‌بندی می‌آید.
+       انتخاب «ورود / تمرین / …» ⇒ روزِ غیرمسابقه: در بازه می‌ماند ولی بازی حساب نمی‌شود. */
+    const DAY_OPTS = [['play','مسابقه'],['entry','ورود'],['practice','تمرین'],['cup','اهدای جام'],['meeting','جلسه'],['free','آزاد']];
+    function curKinds(){
+      const sels = $$('.mt-day-sel');
+      if (!sels.length) return mdDays.map(d => d.kind || 'play');
+      const out = [];
+      sels.forEach(s => out[+s.dataset.i] = s.value || 'play');
+      return out;
+    }
     function renderTourSch(){
       const box = $('#mt-schedule'); if (!box) return;
       if (!$('#mt-start')._value || !$('#mt-end')._value) return;
       const n = tourDays();
       const a = $('#mt-start')._value();
-      const opts = ['ورود','مسابقه','تمرین','اهدای جام','جلسه','آزاد'];
-      let html = `<div class="form-section">🗓 برنامه روزانه مسابقه (${D.fa(n)} روز)</div>
+      const prev = curKinds();
+      let html = `<div class="form-section">🗓 برنامهٔ روزهای مسابقه <span class="chip gold" style="font-size:10px">${D.fa(n)} روز در بازه</span></div>
+        <div style="font-size:11px;color:var(--muted);margin:2px 0 8px;line-height:1.9">
+          نوع هر روز را انتخاب کنید. فقط روزهایی که <b style="color:var(--gold-l)">«مسابقه»</b> انتخاب شده‌اند میدان می‌گیرند و در رتبه‌بندی و جدول روزها می‌آیند —
+          روزهای «ورود»، «تمرین» و … بخشی از بازه‌اند ولی بازی حساب نمی‌شوند.
+        </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">`;
       for (let i=0;i<n;i++){
         const j = D.jalaliInfo(new Date(D.dateFrom(a).getTime() + i*86400000));
-        html += `<div style="background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:8px 10px">
-          <div style="font-size:10.5px;color:var(--gold-l);margin-bottom:5px">${D.fa(j.dd)} ${j.monthFa} ${j.wd}</div>
+        const cur = prev[i] || (mdDays[i] && mdDays[i].kind) || 'play';
+        const on = cur === 'play';
+        html += `<div class="mt-day-cell" data-i="${i}" style="background:${on?'rgba(30,187,138,.07)':'rgba(255,255,255,.02)'};border:1px solid ${on?'rgba(30,187,138,.35)':'rgba(255,255,255,.06)'};border-radius:10px;padding:8px 10px">
+          <div style="font-size:10.5px;color:var(--gold-l);margin-bottom:5px">روز ${D.fa(i+1)} · ${D.fa(j.dd)} ${j.monthFa} ${j.wd}</div>
           <select class="sel mt-day-sel" data-i="${i}" style="width:100%;font-size:11.5px">
-            ${opts.map(o => `<option>${o}</option>`).join('')}
+            ${DAY_OPTS.map(o => `<option value="${o[0]}" ${o[0]===cur?'selected':''}>${o[1]}</option>`).join('')}
           </select></div>`;
       }
-      html += '</div>';
+      html += `</div><div style="font-size:11.5px;margin-top:8px;color:var(--muted)">🏌️ روزهای مسابقه: <b style="color:var(--gold-l)" id="mt-playcount">—</b></div>`;
       box.innerHTML = html;
+      const upd = () => {
+        const k = curKinds();
+        const cnt = k.filter(x => (x||'play') === 'play').length;
+        const el = $('#mt-playcount'); if (el) el.textContent = D.fa(cnt) + ' روز';
+        $$('.mt-day-cell').forEach(c => {
+          const sel = c.querySelector('.mt-day-sel');
+          const on = !!sel && sel.value === 'play';
+          c.style.background = on ? 'rgba(30,187,138,.07)' : 'rgba(255,255,255,.02)';
+          c.style.borderColor = on ? 'rgba(30,187,138,.35)' : 'rgba(255,255,255,.06)';
+        });
+      };
+      $$('.mt-day-sel').forEach(sel => sel.addEventListener('change', () => { mdTouched = true; upd(); paintDays(); }));
+      upd();
       paintDays();
     }
     function paintDays(){
@@ -3121,15 +3155,31 @@
       const n = tourDays();
       const course = +($('#mt-crs') ? $('#mt-crs').value : 0);
       const holeIds = selectedHoleIds($('#mt-holes-box'));
+      const kinds = curKinds();
       if (!mdTouched || mdDays.length !== n){
-        mdDays = defaultDays($('#mt-start')._value(), $('#mt-end')._value(), course, holeIds);
+        mdDays = defaultDays($('#mt-start')._value(), $('#mt-end')._value(), course, holeIds, kinds);
         mdTouched = false;
       } else {
         /* تاریخ‌ها را با بازه هم‌تراز کن (میدان‌ها دست‌نخورده می‌مانند) */
         mdDays.forEach((d, i) => { d.d = new Date(D.dateFrom($('#mt-start')._value()).getTime() + i * 86400000).toISOString().slice(0, 10); });
       }
-      box.innerHTML = multiDayBoxHtml(mdDays, gstate().S.courses);
-      bindMultiDay(box, mdDays);
+      /* نوع‌ها از «برنامهٔ روزانه» می‌آیند — منبع واحد */
+      mdDays.forEach((d, i) => { d.kind = kinds[i] || 'play'; d.idx = i; });
+
+      const playDays = mdDays.filter(d => d.kind === 'play');
+      const boxTitle = $('#mt-days-title');
+      if (boxTitle){
+        boxTitle.innerHTML = `🗓 میدان‌های هر روز مسابقه <span class="chip gold" style="font-size:10px">${D.fa(playDays.length)} روز مسابقه از ${D.fa(mdDays.length)} روز بازه</span>`;
+      }
+      if (!playDays.length){
+        box.innerHTML = `<div class="form-section">🗓 میدان‌های هر روز مسابقه</div>
+          <div style="font-size:12px;color:#ffb0b0;background:rgba(229,57,53,.08);border:1px solid rgba(229,57,53,.35);border-radius:12px;padding:12px 14px;line-height:2">
+            ⚠ هیچ روزی «مسابقه» انتخاب نشده است. در «برنامهٔ روزهای مسابقه» بالا، حداقل یک روز را روی <b>مسابقه</b> بگذارید.
+          </div>`;
+        return;
+      }
+      box.innerHTML = multiDayBoxHtml(playDays, gstate().S.courses);
+      bindMultiDay(box, playDays);
       box.querySelectorAll('.md-h, .md-crs, .md-q').forEach(el => el.addEventListener('click', () => { mdTouched = true; }, true));
       box.querySelectorAll('.md-crs').forEach(el => el.addEventListener('change', () => { mdTouched = true; }));
     }
@@ -3173,8 +3223,15 @@
       const start = $('#mt-start')._value();
       const end = $('#mt-end')._value();
       if (!name && !start){ APP.toast('حداقل نام یا تاریخ را وارد کنید', 'red'); return; }
+      /* برنامه: روز + نوع (kind) + تاریخ. فقط روزهای «مسابقه» در days ذخیره می‌شوند. */
+      const kinds = curKinds();
+      const nDays = tourDays();
       const schedule = [];
-      $$('.mt-day-sel').forEach(s => schedule.push({ offset: +s.dataset.i, label: s.value }));
+      for (let i = 0; i < nDays; i++){
+        const kind = kinds[i] || 'play';
+        schedule.push({ offset: i, kind, label: D.dayKindFa(kind),
+          date: new Date(D.dateFrom(start).getTime() + i * 86400000).toISOString().slice(0, 10) });
+      }
       /* 🐞 فیکس: «extra» آرایهٔ تبدیل‌شدهٔ نمایشی بود و با push به همان فرم ذخیره می‌شد ⟸ آبجکت مسابقهٔ بعدی روی قبلی می‌نشست */
       const rawTours = extraTours();
       const lvl = +$('#mt-lvl').value;
@@ -3193,14 +3250,34 @@
       }
       /* چندروزه: هر روز میدان‌های خودش را دارد؛ اگر تعداد روز > ۱ باشد ذخیره می‌شود.
          میدان‌های «کل مسابقه» = اجتماع میدان‌های همهٔ روزها (برای سازگاری با کدهای قدیمی). */
+      /* DAY_KIND_V1 — فقط «روزهای مسابقه» ذخیره می‌شوند.
+         روز «ورود» یا «تمرین» در days نمی‌آید، پس نه میدان می‌گیرد و نه در رتبه‌بندی حساب می‌شود.
+         (این‌طوری ایندکس کارت‌ها هم همیشه ۰..n-1 روی همان روزهای مسابقه می‌ماند.) */
+      const allDays = mdDays.slice();
+      allDays.forEach((d, i) => { d.kind = kinds[i] || 'play'; });
+      const playDays = allDays.filter(d => d.kind === 'play');
       let days = null;
-      if (mdDays.length > 1 && mdDays.every(d => d.holeIds.length)){
-        days = mdDays.map((d, i) => ({ d: d.d, course: +d.course, holeIds: d.holeIds.slice(), label: 'روز ' + D.fa(i + 1) }));
+      if (playDays.length > 1 && playDays.every(d => d.holeIds.length)){
+        days = playDays.map((d, i) => ({
+          d: d.d,
+          course: +d.course,
+          holeIds: d.holeIds.slice(),
+          label: 'روز ' + D.fa((d.idx != null ? d.idx : i) + 1),   /* شمارهٔ واقعی روز در بازه */
+          kind: 'play',
+          dayNo: (d.idx != null ? d.idx : i) + 1,
+        }));
         const all = [];
         days.forEach(d => d.holeIds.forEach(h => { if (all.indexOf(h) < 0) all.push(h); }));
         if (all.length) holeIds = all.sort((a, b) => a - b);
         holes = holeIds.length;
         course = days[0].course;
+      }
+      /* اعتبارسنجی: اگر بیش از یک روز «مسابقه» است ولی میدان ندارد، ذخیره نکن */
+      if (playDays.length > 1 && playDays.some(d => !d.holeIds.length)){
+        APP.toast('برای هر روز مسابقه حداقل یک میدان انتخاب کنید', 'red'); return;
+      }
+      if (!playDays.length){
+        APP.toast('حداقل یک روز را در «برنامهٔ روزها» روی «مسابقه» بگذارید', 'red'); return;
       }
       rawTours.push({ name: name || 'مسابقه ' + D.fa(rawTours.length+1), lvl, course, holes, holeIds, date: start, end, time: $('#mt-time').value,
         rule, days: days || undefined,
@@ -3298,7 +3375,10 @@
     paintEtHoles();
     $('#et-crs').addEventListener('change', paintEtHoles);
     /* MULTIDAY_V1 — روزهای مسابقه در ویرایش: اگر مسابقه روز دارد، همان‌ها می‌آیند */
-    let etDays = (D.tourDaysOf(t) || []).map(d => ({ d: d.d, course: d.course, holeIds: d.holeIds.slice(), label: d.label }));
+    /* DAY_KIND_V1 در ویرایش: پیش‌فرض همهٔ روزهای موجود «مسابقه»اند؛ می‌توان نوع را عوض کرد
+       (مثلاً یک روز را «ورود» کرد تا از رتبه‌بندی خارج شود). */
+    let etDays = (D.tourDaysOf(t) || []).map(d => ({ d: d.d, course: d.course, holeIds: d.holeIds.slice(), label: d.label, kind: 'play', idx: null }));
+    etDays.forEach((d, i) => { d.idx = i; });
     let etTouched = etDays.length > 0;
     function paintEtDays(force){
       const box = $('#et-days-box'); if (!box) return;
@@ -3316,9 +3396,28 @@
           <span style="font-size:10.5px;color:var(--muted)">روز اضافه کنید تا مسابقه چندروزه شود (میدان‌های هر روز برای همه یکسان)</span>
           <button type="button" class="btn sm ghost" id="et-day-add" style="font-size:10px;padding:3px 9px">+ روز</button>
           ${etDays.length > 1 ? '<button type="button" class="btn sm ghost" id="et-day-reset" style="font-size:10px;padding:3px 9px">↺ یک‌روزه</button>' : ''}
-        </div>` + (etDays.length > 1 ? multiDayBoxHtml(etDays, gstate().S.courses) : '');
+        </div>`;
+      /* نوع هر روز قابل ویرایش است (برای اصلاح مسابقاتی که کل بازه را بازی حساب کرده‌اند) */
+      const playEt = etDays.filter(d => (d.kind || 'play') === 'play');
+      box.innerHTML += `<div style="margin:10px 0 6px;font-size:11.5px;color:var(--muted)">
+        🏌️ روزهای مسابقه در این ویرایش: <b style="color:var(--gold-l)">${D.fa(playEt.length)}</b> از ${D.fa(etDays.length)} روز</div>`;
+      if (!playEt.length){
+        box.innerHTML += `<div style="font-size:11.5px;color:#ffb0b0;background:rgba(229,57,53,.08);border:1px solid rgba(229,57,53,.35);border-radius:10px;padding:10px">⚠ حداقل یک روز باید «مسابقه» باشد.</div>`;
+      } else {
+        box.innerHTML += multiDayBoxHtml(playEt, gstate().S.courses);
+      }
       const inner = $('#et-days-box');
-      if (etDays.length > 1) bindMultiDay(inner, etDays);
+      if (playEt.length > 1) bindMultiDay(inner, playEt);
+      /* دکمهٔ «روز غیرمسابقه» برای هر روز موجود */
+      box.innerHTML += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${
+        etDays.map((d, i) => `<button type="button" class="btn sm ${((d.kind||'play')==='play')?'':'ghost'} et-kind" data-i="${i}" data-k="${((d.kind||'play')==='play')?'entry':'play'}" style="font-size:10px;padding:3px 8px">${((d.kind||'play')==='play')?'✕ ':'↩ '}روز ${D.fa(i+1)} ${((d.kind||'play')==='play')?'غیرمسابقه کن':'مسابقه کن'}</button>`).join('')
+      }</div>`;
+      box.querySelectorAll('.et-kind').forEach(b => b.addEventListener('click', () => {
+        const i = +b.dataset.i, k = b.dataset.k;
+        if (k === 'entry'){ etDays[i].kind = 'entry'; etDays[i].holeIds = []; }
+        else { etDays[i].kind = 'play'; if (!etDays[i].holeIds.length) etDays[i].holeIds = selectedHoleIds($('#et-holes-box')).slice() || etDays[i].holeIds; }
+        etTouched = true; paintEtDays();
+      }));
       const addB = $('#et-day-add');
       if (addB) addB.addEventListener('click', () => {
         const last = etDays[etDays.length - 1] || { d: t[5], course, holeIds };
@@ -3362,14 +3461,25 @@
         if (!holeIds.length){ APP.toast('حداقل یک میدان را انتخاب کنید','red'); return; }
         etCourse = +$('#et-crs').value; etHoles = holeIds.length;
       }
-      /* MULTIDAY_V1: اگر بیش از یک روز تعریف شده، روزها هم ذخیره می‌شوند */
+      /* DAY_KIND_V1: فقط «روزهای مسابقه» ذخیره می‌شوند — روز غیرمسابقه میدان نمی‌گیرد. */
+      const etPlay = etDays.filter(d => (d.kind || 'play') === 'play');
       let etDayList = null;
-      if (!etMini && etDays.length > 1 && etDays.every(d => (d.holeIds || []).length)){
-        etDayList = etDays.map((d, i) => ({ d: d.d, course: +d.course, holeIds: d.holeIds.slice(), label: 'روز ' + D.fa(i + 1) }));
+      if (!etMini && etPlay.length > 1 && etPlay.every(d => (d.holeIds || []).length)){
+        etDayList = etPlay.map((d, i) => ({
+          d: d.d, course: +d.course, holeIds: d.holeIds.slice(),
+          label: 'روز ' + D.fa((d.idx != null ? d.idx : i) + 1),
+          kind: 'play', dayNo: (d.idx != null ? d.idx : i) + 1,
+        }));
         const all = [];
         etDayList.forEach(d => d.holeIds.forEach(h => { if (all.indexOf(h) < 0) all.push(h); }));
         holeIds = all.sort((a, b) => a - b); etHoles = holeIds.length; etCourse = etDayList[0].course;
+      } else if (!etMini && etPlay.length === 1){
+        /* تکِ‌روزه از میان چند روز: میدان‌های همان روز */
+        holeIds = (etPlay[0].holeIds || []).slice() || holeIds;
+        etCourse = +etPlay[0].course || etCourse;
+        etHoles = holeIds.length;
       }
+      if (!etMini && etDays.length && !etPlay.length){ APP.toast('حداقل یک روز باید «مسابقه» باشد','red'); return; }
       const data = { name, date: $('#et-date')._value(), lvl: etLvl, course: etCourse, holes: etHoles, holeIds, days: etDayList || null,
         p1: +($('#et-p1').value||0), p2: +($('#et-p2').value||0), p3: +($('#et-p3').value||0), entry: +($('#et-entry').value||0) };
       if (base){
@@ -7041,6 +7151,7 @@
     /* MULTIDAY_V1 — سطح تست‌پذیر موتور مسابقه (پیش‌نویس/ثبت نهایی/انصراف) */
     _test: { scFinalize, scDraftLoad, scDraftSave, scDraftTour, syncResultsFromCards, scAutoFinalize,
              finalizeTournament, scWithdraw, scPenalty, scRemovePlayer, isMulti, dayHolesOf, dayFinal,
-             mgmtTournaments, mgmtResults, pageMgmt, renderMgmtTab, tourReport, openScoreWizard, openScorecardModal, get mgmtTab(){ return mgmtTab; }, set mgmtTab(v){ mgmtTab = v; } },
+             mgmtTournaments, mgmtResults, pageMgmt, renderMgmtTab, tourReport, openScoreWizard, openScorecardModal, get mgmtTab(){ return mgmtTab; }, set mgmtTab(v){ mgmtTab = v; },
+             defaultDays, playDaysCount, multiDayBoxHtml },
   };
 })();

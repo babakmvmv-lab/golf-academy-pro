@@ -3085,8 +3085,10 @@
     const hidTours = D.loadHiddenTours().map(id => D.TOURNAMENTS.find(t => t[0] === id)).filter(Boolean);
     const hb = $('#mt-hidden');
     if (hb) hb.innerHTML = hidTours.length ? `<div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;font-size:11px;color:var(--muted);margin-top:10px;border-top:1px dashed var(--line-soft);padding-top:10px"><span>🗑 حذف‌شده از فصل:</span>${hidTours.map(t => `<span class="chip dim" style="display:inline-flex;align-items:center;gap:6px">${esc(t[1])}<button class="btn sm ghost" data-act="unhide" data-id="${t[0]}" style="padding:2px 8px;font-size:10px">↩ بازیابی</button></span>`).join('')}</div>` : '';
-    JDate.render($('#mt-start'), { value: D.todayISO(), mirror:'#mt-end', onChange(){ renderTourSch(); } });
-    JDate.render($('#mt-end'),   { value: D.todayISO(), onChange(){ renderTourSch(); } });
+    /* چندروزه: تعداد روز از بازهٔ تاریخ‌ها؛ میدان‌های هر روز برای همه یکسان.
+       ⚠️ این متغیرها باید قبل از هر فراخوانیِ renderTourSch تعریف شوند (TDZ). */
+    let mdDays = [];
+    let mdTouched = false;
     function tourDays(){
       try {
         if (!$('#mt-end')._value || !$('#mt-start')._value) return 1;
@@ -3113,9 +3115,6 @@
       box.innerHTML = html;
       paintDays();
     }
-    /* چندروزه: تعداد روز از بازهٔ تاریخ‌ها؛ میدان‌های هر روز برای همه یکسان */
-    let mdDays = [];
-    let mdTouched = false;
     function paintDays(){
       const box = $('#mt-days-box'); if (!box) return;
       if (!$('#mt-start')._value() || !$('#mt-end')._value()) return;
@@ -3134,6 +3133,9 @@
       box.querySelectorAll('.md-h, .md-crs, .md-q').forEach(el => el.addEventListener('click', () => { mdTouched = true; }, true));
       box.querySelectorAll('.md-crs').forEach(el => el.addEventListener('change', () => { mdTouched = true; }));
     }
+    /* JDate.render فقط بعد از تعریف کاملِ روزها صدا زده می‌شود — onChange آن همگام اجرا می‌شود */
+    JDate.render($('#mt-start'), { value: D.todayISO(), mirror:'#mt-end', onChange(){ try { renderTourSch(); } catch(e){} } });
+    JDate.render($('#mt-end'),   { value: D.todayISO(), onChange(){ try { renderTourSch(); } catch(e){} } });
     renderTourSch();
     $('#rules-save').addEventListener('click', () => {
       const r = {};
@@ -4340,13 +4342,19 @@
     const nameOf = pid => { const s2 = String(pid); if (s2.startsWith('free:')) return s2.slice(5); const pl = gstate().S.players.find(p => p[0] === pid); return pl ? pl[1] : ('بازیکن ' + D.fa(pid)); };
     const fa = v => D.fa(v);
     const medals = ['🥇', '🥈', '🥉'];
-    const list2 = extraCards().filter(c => c.tour === t[0]).map(c => {
-      const holes = Object.keys(c.strokes || {});
-      const total = holes.reduce((a, h) => a + (c.strokes[h] | 0), 0);
-      const par = holes.reduce((a, h) => a + (pars[+h - 1] || 0), 0);
-      return { pid: c.pid, name: nameOf(c.pid), total, diff: total - par, free: String(c.pid).startsWith('free:') };
-    }).sort((a, b) => a.diff - b.diff || a.total - b.total)
-      .map((r, i, arr) => { r.rank = (i > 0 && arr[i-1].diff === r.diff && arr[i-1].total === r.total) ? arr[i-1].rank : i + 1; r.pts = ptsOfRank(r.rank); return r; });
+    /* MULTIDAY_V1 — استوری هم از همان موتور رتبه‌بندی می‌آید تا اعداد با پنل یکی باشد */
+    const _wdS = (D.loadResults()[t[0]] || {}).withdrawn || {};
+    const list2 = (Array.isArray(pars) && pars.length && !(D.isMultiDay && D.isMultiDay(t)))
+      ? extraCards().filter(c => c.tour === t[0]).map(c => {
+          const holes = Object.keys(c.strokes || {});
+          const total = holes.reduce((a, h) => a + (c.strokes[h] | 0), 0);
+          const par = holes.reduce((a, h) => a + (pars[+h - 1] || 0), 0);
+          return { pid: c.pid, name: nameOf(c.pid), total, diff: total - par, free: String(c.pid).startsWith('free:') };
+        }).sort((a, b) => a.diff - b.diff || a.total - b.total)
+          .map((r, i, arr) => { r.rank = (i > 0 && arr[i-1].diff === r.diff && arr[i-1].total === r.total) ? arr[i-1].rank : i + 1; r.pts = ptsOfRank(r.rank); return r; })
+      : D.rankTournament(t, extraCards(), { free: (D.loadResults()[t[0]] || {}).free || [], withdrawn: _wdS, nameOf }).total
+          .filter(r => !_wdS[String(r.pid)])
+          .map(r => ({ pid: r.pid, name: r.name, total: r.total, diff: r.diff, free: r.free, rank: r.rank, pts: ptsOfRank(r.rank) }));
     const dateF = t[5] && D.isoToShamsi ? fa(D.isoToShamsi(String(t[5]).slice(0, 10))) : '—';
     const courseF = D.COURSE_NAME[t[3]] || '—';
     const freeN2 = (((D.loadResults()[t[0]] || {}).free) || []).filter(n => !list2.some(r => String(r.pid) === 'free:' + n)).length;
@@ -4610,9 +4618,35 @@
       const wRows = ana.withdrawn;
       const medals = ['🥇','🥈','🥉'];
       const freeList = ((D.loadResults()[t[0]] || {}).free) || [];
-      if (!list.length && !pend.length && !freeList.length){
-        rp.innerHTML = `<div style="margin:auto;text-align:center;padding:30px"><div style="font-size:40px">🏁</div><div class="glass gold-border" style="padding:20px;margin-top:12px;font-size:13px">هنوز هیچ کارتی ثبت نهایی نشده —<br>کارت بازیکنان را در ویزارد کامل کنید.</div><button class="btn ghost" id="tr-x" style="margin-top:14px">بستن</button></div>`;
+      if (!list.length && !pend.length && !freeList.length && !wRows.length){
+        /* FIX_EMPTY_REPORT: به‌جای صفحهٔ خالی، شناسنامهٔ مسابقه + راهنمای قدم‌به‌قدم نمایش داده می‌شود */
+        const jj = D.jalaliInfo(D.dateFrom(t[5]));
+        const dayLine = multi
+          ? daysDef.map((d, i) => `${esc(d.label)}: ${D.fa((D.jalaliInfo(new Date(D.dateFrom(d.d)))).dd)} ${(D.jalaliInfo(new Date(D.dateFrom(d.d)))).monthFa} • ${esc(D.COURSE_NAME[d.course] || '—')} • ${D.fa(d.holeIds.length)} میدان`).join('<br>')
+          : `${esc(D.COURSE_NAME[t[3]] || '—')} • ${D.fa(holeIds.length)} میدان • مجموع پار ${D.fa(tourPar)}`;
+        rp.innerHTML = `<div style="max-width:640px;width:100%;margin:auto;padding:18px 14px">
+          <div class="glass gold-border" style="padding:20px">
+            <div style="font-size:15px;font-weight:900;margin-bottom:10px">🏁 ${esc(t[1])}</div>
+            <div style="font-size:12px;color:var(--muted);line-height:2">
+              📅 ${D.fa(jj.dd)} ${jj.monthFa} ${D.fa(jj.yy)} • سطح ${D.fa(t[2])}<br>
+              ${dayLine}<br>
+              🏆 ${D.fa(pr[0])} • 🥈 ${D.fa(pr[1])} • 🥉 ${D.fa(pr[2])} • 🎟 ${D.fa(pr[3])} امتیاز
+            </div>
+            <div style="margin-top:16px;border-top:1px dashed var(--line-soft);padding-top:14px;font-size:12px;line-height:2.1">
+              <b style="color:var(--gold-l)">هنوز اسکورکارتی برای این مسابقه ثبت نشده.</b><br>
+              ۱) دکمهٔ «👥 شرکت‌کنندگان» را بزنید و بازیکنان را انتخاب کنید.<br>
+              ۲) سپس «📋 اسکورکارت» را باز کنید و ضربه‌های هر بازیکن را وارد و «ثبت نهایی» کنید.<br>
+              ۳) همین صفحه رتبه‌بندی و سکو را نشان می‌دهد.
+            </div>
+            <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+              <button class="btn sm" id="tr-empty-part">👥 شرکت‌کنندگان</button>
+              <button class="btn sm ghost" id="tr-empty-score">📋 اسکورکارت</button>
+              <button class="btn sm ghost" id="tr-x">بستن</button>
+            </div>
+          </div></div>`;
         $('#tr-x').onclick = () => { rp.style.display = 'none'; if (onChange) onChange(); };
+        $('#tr-empty-part').onclick = () => openParticipantsModal(t, () => render());
+        $('#tr-empty-score').onclick = () => openScoreWizard(t);
         return;
       }
       rp.innerHTML = `<div style="max-width:760px;width:100%;margin:0 auto;padding:18px 14px 24px" id="tr-capture">
@@ -5677,26 +5711,31 @@
 
     // ── ۱) لیست همهٔ مسابقات با دکمهٔ نتایج ──
     const toursBox = $('#mr-tours');
-    const openTours = S.tournaments.filter(t => !(results[t[0]] && results[t[0]].endedAt)); /* ثبت‌نهایی‌شده‌ها فقط در «نتایج ثبت‌شده» */
+    /* FIX_RESULTS_VISIBLE: قبلاً مسابقات ثبت‌نهایی‌شده از این فهرست حذف می‌شدند و کاربر
+       فکر می‌کرد «مسابقه‌ام غیب شد». حالا همه می‌آیند، فقط با وضعیت روشن و برچسب.
+       (کارت‌های باز اول، بعد ثبت‌نهایی‌ها — با شمارندهٔ روشن.) */
+    const openTours = S.tournaments.slice();
     toursBox.innerHTML = openTours.length ? openTours.map(t => {
       const pr = D.prizesOf(t);
       const j = D.jalaliInfo(D.dateFrom(t[5]));
       const has = results[t[0]];
-      return `<div class="mr-tour-card ${has?'done':''}" data-tour="${t[0]}">
+      const done = !!(has && has.endedAt);
+      return `<div class="mr-tour-card ${has?'done':''}" data-tour="${t[0]}" style="${done?'opacity:.92':''}">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <b>${esc(t[1])}</b>
-          <span class="chip ${has?'green':'gold'}">${has?'ثبت شده ✓':'بدون نتیجه'}</span>
+          <span class="chip ${done?'green':has?'gold':'gold'}">${done?'🏁 ثبت نهایی شده':has?'ثبت شده ✓':'بدون نتیجه'}</span>
         </div>
         <div style="font-size:10.5px;color:var(--muted);margin-top:4px">${D.fa(j.dd)} ${j.monthFa} • ${D.isMiniTour && D.isMiniTour(t) ? ('⛳ مینی گلف • ' + D.fa(t[4]) + ' حفره') : ('سطح ' + D.fa(t[2]) + ' • ' + esc(D.COURSE_NAME[t[3]]||'—'))}${has ? ` • 👥 ${D.fa((has.participants||[]).length + (has.free||[]).length)} نفر${(has.free||[]).length ? ' (' + D.fa(has.free.length) + ' آزاد)' : ''}` : ''}</div>
         <div style="font-size:10px;color:var(--muted);margin-top:3px">🏆${D.fa(pr[0])} 🥈${D.fa(pr[1])} 🥉${D.fa(pr[2])} 🎟${D.fa(pr[3])}</div>
         <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
           <button class="btn sm" data-mrset="${t[0]}">👥 انتخاب شرکت‌کنندگان</button>
           <button class="btn sm ghost" data-mrcard="${t[0]}" title="نمایش اسکورکارت مسابقه">📋 اسکورکارت</button>
+          <button class="btn sm ghost" data-mrreport="${t[0]}" title="گزارش و رتبه‌بندی مسابقه">🏁 گزارش</button>
           <button class="btn sm" data-mrstory2="${t[0]}" title="عکس استوری اینستاگرام (۱۰۸۰×۱۹۲۰)" style="background:linear-gradient(135deg,#d62976,#fa7e1e);color:#fff;font-weight:800;font-size:10px;padding:4px 9px">📱 استوری</button>
           ${has ? `<button class="btn sm danger" data-mrdel="${t[0]}">🗑</button>` : ''}
         </div>
       </div>`;
-    }).join('') : '<div style="color:var(--muted);font-size:12.5px;padding:10px">✔ همهٔ مسابقات این فصل ثبت نهایی شده‌اند — در بخش «نتایج ثبت‌شده» پایین ببینید.</div>';
+    }).join('') : '<div style="color:var(--muted);font-size:12.5px;padding:10px">هنوز مسابقه‌ای ثبت نشده — از تب «مسابقات» یکی بسازید.</div>';
     $$('#mr-tours [data-mrset]').forEach(b => b.addEventListener('click', () => {
       const t = S.tournaments.find(x => x[0] === +b.dataset.mrset);
       if (t) openParticipantsModal(t, () => { APP.go('mgmt'); mgmtTab = 'results'; });
@@ -5704,6 +5743,10 @@
     $$('#mr-tours [data-mrcard]').forEach(b => b.addEventListener('click', () => {
       const t = S.tournaments.find(x => x[0] === +b.dataset.mrcard);
       if (t) openScoreWizard(t);
+    }));
+    $$('#mr-tours [data-mrreport]').forEach(b => b.addEventListener('click', () => {
+      const t = S.tournaments.find(x => x[0] === +b.dataset.mrreport);
+      if (t) tourReport(t, () => { APP.go('mgmt'); mgmtTab = 'results'; });
     }));
     $$('#mr-tours [data-mrstory2]').forEach(b => b.addEventListener('click', () => {
       const t = S.tournaments.find(x => x[0] === +b.dataset.mrstory2);
@@ -6976,6 +7019,7 @@
     drawSatellite, openMapPicker, mgmtCoins, mgmtHonor, mgmtShop,
     /* MULTIDAY_V1 — سطح تست‌پذیر موتور مسابقه (پیش‌نویس/ثبت نهایی/انصراف) */
     _test: { scFinalize, scDraftLoad, scDraftSave, scDraftTour, syncResultsFromCards, scAutoFinalize,
-             finalizeTournament, scWithdraw, scPenalty, scRemovePlayer, isMulti, dayHolesOf, dayFinal },
+             finalizeTournament, scWithdraw, scPenalty, scRemovePlayer, isMulti, dayHolesOf, dayFinal,
+             mgmtTournaments, mgmtResults, pageMgmt, renderMgmtTab, tourReport, openScoreWizard, openScorecardModal, get mgmtTab(){ return mgmtTab; }, set mgmtTab(v){ mgmtTab = v; } },
   };
 })();

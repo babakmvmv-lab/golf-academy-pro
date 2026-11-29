@@ -2403,6 +2403,15 @@ const sp = $('#st-podium');
       <div style="flex:1"></div>
       <span class="chip ${D.dateFrom(t[5]) >= D.TODAY ? 'blue' : 'green'}">${D.dateFrom(t[5]) >= D.TODAY ? 'آینده' : 'برگزار شده'}</span>
     </div>
+    ${cards.length ? '' : `<div class="glass gold-border" id="mt-empty-note" style="padding:14px 16px;margin-bottom:16px;display:flex;gap:12px;align-items:flex-start">
+      <span style="font-size:22px;line-height:1">🏁</span>
+      <div style="font-size:12.5px;line-height:2">
+        <b style="color:var(--gold-l)">این مسابقه ثبت شده، اما هنوز اسکورکارتی برایش ثبت نهایی نشده.</b><br>
+        <span style="color:var(--muted)">📅 ${D.fa(info.dd)} ${info.monthFa} ${D.fa(info.yy)} • ${D.isMultiDay && D.isMultiDay(t) ? D.fa(D.tourDaysOf(t).length) + ' روزه' : D.fa(t[4]) + ' حفره'} • مجموع پار ${D.fa(D.tourParTotal ? D.tourParTotal(t) : '—')}
+        ${Object.keys(_wd).length ? ' • ' + D.fa(Object.keys(_wd).length) + ' انصراف ثبت‌شده' : ''}</span><br>
+        <span style="color:var(--muted)">جدول رتبه‌بندی، قهرمان و پرنده‌ها به‌محض تکمیل کارت‌ها توسط مدیر، خودکار پر می‌شود.</span>
+      </div>
+    </div>`}
     <div data-acc="match.stats" class="grid cols-4" id="mt-stats" style="margin-bottom:18px"></div>
     <div class="grid cols-3">
       <div data-acc="match.results" class="glass tilt" style="grid-column:span 2">
@@ -2444,9 +2453,9 @@ const sp = $('#st-podium');
     </div>`;
     const st = [
       ['👥','شرکتکنندگان', cards.length, 'var(--purple)'], ['👑','قهرمان', winner ? esc(A.LB.find(r=>r.pid===winner.pid)?.name || D.nameOf(winner.pid)) : '—', 'var(--gold)'],
-      ['🏆','اسکور قهرمان', winner ? D.fa(winner.total) + ' ضربه' : '—', 'var(--gold-l)'], ['⛳','پار', D.fa(cards[0] ? cards[0].par : ''), 'var(--teal)'],
+      ['🏆','اسکور قهرمان', winner ? D.fa(winner.total) + ' ضربه' : '—', 'var(--gold-l)'], ['⛳','پار', D.fa(cards[0] ? cards[0].par : (D.tourParTotal ? D.tourParTotal(t) : '')), 'var(--teal)'],
       ['🐦','کل پرندهها', totalBird, 'var(--green-l)'], ['🌋','سختترین حفره', hardest ? 'ح' + D.fa(hardest.h) : '—', 'var(--red)'],
-      ['📉','میانگین vs پار', (avgVspar>0?'+':'') + D.fa(avgVspar.toFixed(2)), 'var(--blue)'], ['🏌️','میدان', D.fa(t[4]) + ' حفره', 'var(--orange)'],
+      ['📉','میانگین vs پار', cards.length ? (avgVspar>0?'+':'') + D.fa(avgVspar.toFixed(2)) : '—', 'var(--blue)'], ['🏌️','میدان', D.isMultiDay && D.isMultiDay(t) ? D.fa(D.tourDaysOf(t).length) + ' روز / ' + D.fa(t[4]) + ' حفره' : D.fa(t[4]) + ' حفره', 'var(--orange)'],
     ];
     $('#mt-stats').innerHTML = st.map(([ic,lbl,val,col]) => `
       <div class="glass stat" style="min-height:88px">

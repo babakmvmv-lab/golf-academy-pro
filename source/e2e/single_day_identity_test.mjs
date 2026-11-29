@@ -26,15 +26,23 @@ function boot(src){
 const a = boot(oldSrc), b = boot(newSrc);
 const A = a.Data.compute(a.Data.loadState());
 const B = b.Data.compute(b.Data.loadState());
-delete B.WITHDRAWN;  /* کلید افزودنیِ انصراف — در حالت بدون انصراف رشتهٔ خالی است */
+/* کلید افزودنیِ انصراف در هر دو نسخه هست؛ برای مقایسهٔ «بقیهٔ خروجی»، از هر دو حذف می‌شود */
+delete A.WITHDRAWN; delete B.WITHDRAWN;
 const sa = JSON.stringify(A), sb2 = JSON.stringify(B);
 let fail = 0;
 if (sa !== sb2){
   fail = 1;
   const keys = new Set([...Object.keys(A), ...Object.keys(B)]);
-  keys.delete('WITHDRAWN');
   const diff = [...keys].filter(k => JSON.stringify(A[k]) !== JSON.stringify(B[k]));
-  console.log('  ✗ کلیدهای متفاوت: ' + diff.join(', '));
+  console.log('  ✗ کلیدهای متفاوت: ' + diff.join(', ') + '  |  کلیدها A=' + Object.keys(A).length + ' B=' + Object.keys(B).length);
+  if (diff.length === 1){
+    const k = diff[0];
+    const x = JSON.stringify(A[k]), y = JSON.stringify(B[k]);
+    let i = 0; while (i < x.length && x[i] === y[i]) i++;
+    console.log('  ↳ ' + k + ' diverges at ' + i + ':');
+    console.log('     HEAD : …' + x.slice(Math.max(0,i-70), i+90));
+    console.log('     NOW  : …' + y.slice(Math.max(0,i-70), i+90));
+  }
 }
 console.log(`\n${fail ? '✗ FAIL' : 'PASS'} — خروجی تک‌روزه ${fail ? 'تغییر کرده' : 'بایت‌به‌بایت برابر HEAD است'}`);
 process.exit(fail);

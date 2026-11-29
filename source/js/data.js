@@ -485,7 +485,7 @@
   /* همهٔ روزهای تعریف‌شده (مسابقه و غیرمسابقه) — برای نمایش برنامه/تقویم */
   function tourAllDays(t){
     const list = (t && Array.isArray(t.days)) ? t.days.filter(d => d && Array.isArray(d.holeIds) && d.holeIds.length) : [];
-    return list.map((d, i) => ({
+    const mapped = list.map((d, i) => ({
       d: String(d.d || (t[5] || '')).slice(0, 10),
       course: d.course != null ? +d.course : +t[3],
       holeIds: d.holeIds.map(Number).filter(n => n >= 1),
@@ -493,6 +493,16 @@
       kind: d.kind || dayKindOf(d.label),
       idx: i,
     }));
+    /* DAY_NO_V2 — برچسبِ روزِ مسابقه بر اساس «شمارهٔ روزهای مسابقه» است، نه شمارهٔ روز در بازه.
+       مثال: بازهٔ ۶ روزه با روز۱=ورود و روز۲=تمرین ⇒ روز سومِ تقویم می‌شود «روز ۱ مسابقه».
+       این کار در زمان خواندن انجام می‌شود، پس مسابقات قدیمی هم خودبه‌خود درست نمایش داده می‌شوند. */
+    const anyPlay = mapped.some(x => x.kind === 'play');
+    let pk = 0;
+    mapped.forEach(x => {
+      const isPlay = anyPlay ? x.kind === 'play' : true;   /* بی هیچ روز play: همه مسابقه حساب می‌شوند */
+      if (isPlay){ pk++; x.playNo = pk; x.label = 'روز ' + fa(pk) + ' مسابقه'; }
+    });
+    return mapped;
   }
   /* روزهایی که واقعاً «بازی» می‌شوند — تنها منبع موتور رتبه‌بندی و پار.
      DAY_KIND_V1: روزهای «ورود/تمرین/…» از days حذف می‌شوند تا میدان و امتیاز نگیرند.

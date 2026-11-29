@@ -45,7 +45,12 @@ eq(D.tourAllDays(t6).length, 6, 'tourAllDays همهٔ ۶ روز بازه را م
 eq(D.tourDaysOf(t6).length, 4, 'tourDaysOf فقط ۴ روز مسابقه را می‌دهد (منبع موتور)');
 eq(D.tourPlayCount(t6), 4, 'تعداد روز مسابقه = ۴ (نه ۶)');
 eq(D.isMultiDay(t6), true, 'مسابقه چندروزه است');
-eq(D.tourPlayDays(t6).map(d => d.label), ['روز ۳','روز ۴','روز ۵','روز ۶'], 'روزهای مسابقه: ۳ تا ۶');
+/* DAY_NO_V2: برچسب = شمارهٔ روزِ مسابقه، نه شمارهٔ روز در بازه */
+eq(D.tourDaysOf(t6).map(d => d.label), ['روز ۱ مسابقه','روز ۲ مسابقه','روز ۳ مسابقه','روز ۴ مسابقه'],
+   'برچسب روزهای مسابقه از ۱ شروع می‌شود (نه ۳)');
+eq(D.tourDaysOf(t6).map(d => d.playNo), [1,2,3,4], 'playNo پیوسته ۱..۴');
+eq(D.tourAllDays(t6).map(d => d.kind), ['entry','practice','play','play','play','play'], 'نوع همهٔ روزهای بازه');
+eq(D.tourAllDays(t6).filter(d => d.kind === 'entry').map(d => d.d), ['2026-12-01'], 'روز ورود در تاریخ درست');
 
 /* ── ۲) میدان‌ها و پار فقط از روزهای مسابقه ── */
 eq(D.tourAllHoleIds(t6), [1,2,3], 'میدان‌های کل = میدان‌های روزهای مسابقه');
@@ -64,7 +69,7 @@ const cards = [
 ];
 const rk = D.rankTournament(t6, cards, {});
 eq(rk.dayTables.length, 4, 'جدول روزها = ۴ (روزهای مسابقه)');
-eq(rk.dayTables.map(d => d.label), ['روز ۳','روز ۴','روز ۵','روز ۶'], 'برچسب جدول‌ها با شمارهٔ واقعی روز');
+eq(rk.dayTables.map(d => d.label), ['روز ۱ مسابقه','روز ۲ مسابقه','روز ۳ مسابقه','روز ۴ مسابقه'], 'برچسب جدول‌ها = شمارهٔ روز مسابقه');
 const p2 = rk.total.find(r => r.pid === 2);
 console.log('    ↳ p2.total =', p2 && p2.total, '(انتظار 48 = 12+15+9+12)');
 ok(p2 && p2.total === 48, `مجموع ضربه فقط از ۴ روز مسابقه (${p2 && p2.total})`);

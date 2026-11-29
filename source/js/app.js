@@ -924,8 +924,10 @@ const sp = $('#st-podium');
       const r = results[t[0]];
       if (!r || !Array.isArray(r.participants)) return;
       const pr = D.prizesOf(t);
+      const wd = (r.withdrawn && typeof r.withdrawn === 'object') ? r.withdrawn : {};
       r.participants.forEach(pid => {
         if (typeof pid !== 'number') return; /* بازیکن آزاد در این جدول حساب نمی‌شود */
+        if (wd[String(pid)]) return;          /* WITHDRAW_V1 — انصرافی امتیاز فصل نمی‌گیرد */
         const top = r.top || {};
         const p = top['1'] === pid ? (pr[0] | 0) : top['2'] === pid ? (pr[1] | 0) : top['3'] === pid ? (pr[2] | 0) : (pr[3] | 0);
         pts[pid] = (pts[pid] || 0) + p;
@@ -1686,11 +1688,18 @@ const sp = $('#st-podium');
       const _mine = new Set(_sh.map(x => x.sid));
       spClosedN = Object.keys(spSessions()).filter(id => { const sn = spSessions()[id]; return sn && sn.status === 'closed' && sn.closedAt && _mine.has(sn.id); }).length;
     } catch(e){}
+    /* WITHDRAW_V1 — شمارش انصراف‌های این بازیکن برای نمایش در کارنامه */
+    let myWd = 0;
+    try {
+      const _w = (A && A.WITHDRAWN) || {};
+      Object.keys(_w).forEach(tid => { if (_w[tid] && _w[tid][String(p.pid)]) myWd++; });
+    } catch(e){}
     const stats = [
       ['🏆','امتیاز', p.pts, 'col:var(--gold-l)'], ['👑','برد', p.win, 'col:var(--gold)'],
       ['🥈','سکو', p.top3, 'col:var(--silver,var(--muted))'], ['⛳','مسابقات', p.matches, 'col:var(--blue)'],
       ['🎯','تمرین', p.prac + spClosedN, 'col:var(--purple)'], ['📚','آموزش', p.course, 'col:var(--orange)'],
     ];
+    if (myWd) stats.push(['✋','انصراف', myWd, 'col:#ffb0b0']);
     $('#pl-stats').innerHTML = stats.map(([ic,lbl,val,col]) => `
       <div class="glass stat" style="min-height:92px">
         <div style="display:flex;align-items:center;gap:8px"><span class="ic" style="font-size:18px">${ic}</span><span class="lbl">${lbl}</span></div>
@@ -2360,14 +2369,22 @@ const sp = $('#st-podium');
       return;
     }
     const t = S.tournaments.find(x => x[0] === matchSel) || S.tournaments[0];
-    const cards = S.scorecards.filter(c => c.tour === matchSel).map(c => {
+    /* MULTIDAY_V1 + انصراف: جدول مسابقه از موتور مشترک می‌آید تا اعداد پنل عضو و
+       پنل مدیریت یکی باشند (مجموع ضربهٔ همهٔ روزها؛ انصرافی‌ها جدا). */
+    const _res = D.loadResults()[matchSel] || {};
+    const _ana = (D.rankTournament && D.isMultiDay && D.isMultiDay(t)) ? D.rankTournament(t, S.scorecards, {
+      free: _res.free || [], withdrawn: (_res.withdrawn && typeof _res.withdrawn === 'object') ? _res.withdrawn : {},
+      nameOf: pid => D.nameOf(pid),
+    }) : null;
+    const _wd = (_res.withdrawn && typeof _res.withdrawn === 'object') ? _res.withdrawn : {};
+    const cards = (_ana ? _ana.total.filter(r => r.nH > 0).map(r => ({ pid: r.pid, strokes: r.strokes, total: r.total, par: r.par, vspar: r.diff, bird: 0, multi: true, days: r.perDay })) : S.scorecards.filter(c => c.tour === matchSel).map(c => {
       const pars = D.parsOf(t[3]);
       const hs = (D.tourHoleIds ? D.tourHoleIds(t) : Array.from({length: t[4]}, (_,i)=>i+1));
       let bird = 0;
       hs.forEach(h => { if (c.strokes[h] === pars[h-1]-1) bird++; });
       const parTotal = hs.reduce((a,h)=>a+(pars[h-1]||0),0);
       return { ...c, bird, par: parTotal, vspar: c.total - parTotal };
-    }).sort((a,b) => a.total - b.total);
+    })).filter(c => !_wd[String(c.pid)]).sort((a,b) => a.total - b.total);
     const info = D.jalaliInfo(D.dateFrom(t[5]));
     const winner = cards[0];
     const totalBird = cards.reduce((a,c)=>a+c.bird,0);
@@ -2380,7 +2397,7 @@ const sp = $('#st-podium');
       <span class="lbl">🥇 مسابقه:</span>
       <select class="sel" id="mt-sel">${S.tournaments.map(x => `<option value="${x[0]}" ${x[0]===matchSel?'selected':''}>${esc(x[1])}</option>`).join('')}</select>
       ${D.isMiniTour && D.isMiniTour(t) ? '' : `<span class="chip gold">⛳ ${esc(D.COURSE_NAME[t[3]])}</span>`}
-      <span class="chip blue">${D.fa(t[4])} حفره</span>
+      <span class="chip blue">${D.isMultiDay && D.isMultiDay(t) ? D.fa(D.tourDaysOf(t).length) + ' روزه' : D.fa(t[4]) + ' حفره'}</span>
       <span class="chip purple">${D.isMiniTour && D.isMiniTour(t) ? '⛳ مینی گلف' : ('سطح ' + D.fa(t[2]))}</span>
       <span class="chip dim">${D.fa(info.dd)} ${info.monthFa} ${D.fa(info.yy)}</span>
       <div style="flex:1"></div>
@@ -2397,7 +2414,7 @@ const sp = $('#st-podium');
           const pts = (D.PTS_RULE[t[2]] || D.PTS_RULE[2] || [15,10,7,3])[Math.min(rank,4)-1];
           return `<tr class="top${rank<=3?rank:0}">
             <td>${medal(rank)} ${D.fa(rank)}</td>
-            <td><b>${esc(pl.name)}</b></td>
+            <td><b>${esc(pl.name)}</b>${c.multi ? `<div style="font-size:9.5px;color:var(--muted);margin-top:3px">${c.days.map(d => d.played ? D.fa(d.total) : '—').join(' · ')} <span style="opacity:.7">(روز ۱…)</span></div>` : ''}</td>
             <td class="num" style="font-weight:800">${D.fa(c.total)}</td>
             <td class="num" style="color:var(--gold-l)">${D.fa(c.par)}</td>
             <td class="num" style="color:${D.scaleVsPar ? D.scaleVsPar(c.vspar) : 'var(--green-l)'};font-weight:800">${c.vspar>0?'+':''}${D.fa(c.vspar)}</td>
@@ -2406,6 +2423,11 @@ const sp = $('#st-podium');
             <td class="num" style="color:var(--gold-l)">${D.fa(pts)}</td>
           </tr>`;
         }).join('') || '<tr><td colspan="8" style="color:var(--muted)">هنوز نتیجه ثبت نشده است.</td></tr>'}
+        ${Object.keys(_wd).length ? Object.keys(_wd).map(k => `<tr style="opacity:.7;background:rgba(229,57,53,.05)">
+            <td><span class="chip" style="background:rgba(229,57,53,.14);border:1px solid rgba(229,57,53,.45);color:#ffb0b0;font-weight:800">انصراف</span></td>
+            <td><b>${esc(String(k).startsWith('free:') ? String(k).slice(5) : D.nameOf(+k))}</b></td>
+            <td colspan="6" style="color:var(--muted);text-align:center">— از رتبه‌بندی و امتیاز فصل خارج شد</td>
+          </tr>`).join('') : ''}
         </tbody></table></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:18px">
@@ -2776,9 +2798,15 @@ const sp = $('#st-podium');
     const ev = o => events.push(Object.assign({ id: ++eid }, o));
 
     S.tournaments.forEach(t => {
-      const d = D.dateFrom(t[5]);
-      ev({ d, end: d, name: t[1], type: 'مسابقه', col: t[2]===4?'purple':t[2]===1?'gold':t[2]===2?'green':'blue',
-           kind: 'مسابقه', icon: '🏆', extra: `${esc(D.COURSE_NAME[t[3]]||'—')} • ${D.fa(t[4])} حفره` });
+      const days = (D.tourDaysOf ? D.tourDaysOf(t) : []);
+      /* MULTIDAY_V1: مسابقهٔ چندروزه یک رویدادِ کشیدهٔ چندروزه است، نه یک روز */
+      const d = D.dateFrom(days.length ? days[0].d : t[5]);
+      const end = days.length ? D.dateFrom(days[days.length - 1].d) : d;
+      const extra = days.length
+        ? `${D.fa(days.length)} روزه • ${D.fa(days.reduce((a, x) => a + x.holeIds.length, 0))} میدان • ${esc(D.COURSE_NAME[days[0].course] || '—')}`
+        : `${esc(D.COURSE_NAME[t[3]]||'—')} • ${D.fa(t[4])} حفره`;
+      ev({ d, end, name: t[1], type: 'مسابقه', col: t[2]===4?'purple':t[2]===1?'gold':t[2]===2?'green':'blue',
+           kind: 'مسابقه', icon: '🏆', extra });
     });
     (window.Data.loadPrograms ? Data.loadPrograms() : []).forEach(p => {
       const d = D.dateFrom(p.start || p.date || '');

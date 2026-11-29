@@ -454,6 +454,248 @@
     return tourHoleIds(t).map(h => +pars[h - 1] || 4);
   }
 
+  /* ═════════════════════════════════════════════════════════════════════════
+     مسابقهٔ چندروزه (MULTIDAY_V1)
+     ─────────────────────────────────────────────────────────────────────────
+     خواسته: یک مسابقه می‌تواند چند روز طول بکشد؛ برای هر روز میدان‌های همان روز
+     مشخص است و «پارِ هر میدان برای همهٔ بازیکنان یکسان» است. خروجی هر روز جدا و
+     مجموعِ کل هم محاسبه می‌شود؛ برنده = کمترین مجموع ضربه در همهٔ روزها.
+
+     ساختار (فقط یک فیلد اختیاری روی مسابقه):
+       t.days = [ { d:'2026-12-05', course:1, holeIds:[1,2,3], label:'روز اول' }, … ]
+     مسابقه‌ای که days ندارد ⇒ «یک‌روزه» و رفتارش مو‌به‌مو همان قبل است.
+     ═════════════════════════════════════════════════════════════════════════ */
+  /* روزها فقط وقتی معنا دارند که «بیش از یک روز» تعریف شده باشد؛ یک روز = رفتار قدیمی.
+     (روز تک‌نفره هم پذیرفته می‌شود ولی مسابقه را چندروزه نمی‌کند.) */
+  function tourDaysOf(t){
+    const list = (t && Array.isArray(t.days)) ? t.days.filter(d => d && Array.isArray(d.holeIds) && d.holeIds.length) : [];
+    return list.map((d, i) => ({
+      d: String(d.d || (t[5] || '')).slice(0, 10),
+      course: d.course != null ? +d.course : +t[3],
+      holeIds: d.holeIds.map(Number).filter(n => n >= 1),
+      label: d.label || ('روز ' + fa(i + 1)),
+    }));
+  }
+  function isMultiDay(t){ return tourDaysOf(t).length > 1; }
+  /* میدان‌های کل مسابقه (همهٔ روزها با هم، بدون تکرار) */
+  function tourAllHoleIds(t){
+    const days = tourDaysOf(t);
+    if (!isMultiDay(t)) return tourHoleIds(t);
+    const seen = new Set(), out = [];
+    days.forEach(d => d.holeIds.forEach(h => { if (!seen.has(h)){ seen.add(h); out.push(h); } }));
+    return out;
+  }
+  /* پارِ هر (روز، میدان) — از زمینِ همان روز. برای همهٔ بازیکنان یکسان است. */
+  function dayPars(t, dayIdx){
+    const day = tourDaysOf(t)[dayIdx];
+    if (!day) return [];
+    const pars = parsOf(day.course) || [];
+    return day.holeIds.map(h => +pars[h - 1] || 4);
+  }
+  /* جمع پارِ یک روز و جمع پارِ کل مسابقه (کل = مجموع روزها) */
+  function dayParTotal(t, dayIdx){
+    const pars = parsOf((tourDaysOf(t)[dayIdx] || {}).course) || [];
+    return (tourDaysOf(t)[dayIdx] ? tourDaysOf(t)[dayIdx].holeIds : []).reduce((a, h) => a + (+pars[h - 1] || 4), 0);
+  }
+  function tourParTotal(t){
+    const days = tourDaysOf(t);
+    if (!isMultiDay(t)){
+      const pars = parsOf(t[3]) || [];
+      return tourHoleIds(t).reduce((a, h) => a + (+pars[h - 1] || 4), 0);
+    }
+    return days.reduce((a, _d, i) => a + dayParTotal(t, i), 0);
+  }
+  /* هندسهٔ میدان‌ها برای اسکورکارت: [{h, day, par, course}] — روزِ هر میدان */
+  function tourHoleLayout(t){
+    const days = tourDaysOf(t);
+    if (!isMultiDay(t)){
+      const pars = parsOf(t[3]) || [];
+      return tourHoleIds(t).map(h => ({ h, day: -1, par: +pars[h - 1] || 4, course: +t[3] }));
+    }
+    const out = [];
+    days.forEach((d, i) => {
+      const pars = parsOf(d.course) || [];
+      d.holeIds.forEach(h => out.push({ h, day: i, par: +pars[h - 1] || 4, course: d.course }));
+    });
+    return out;
+  }
+  /* ── انصراف (WITHDRAW_V1) ─────────────────────────────────────────────────
+     انصراف در «نتایج» مسابقه ذخیره می‌شود: results[tid].withdrawn = { "<pid>": {at, note} }
+     آزادها (free:) نیز با همان کلید رشته‌ای پذیرفته می‌شوند. کارت‌های ثبت‌شدهٔ قبل از
+     انصراف حذف نمی‌شوند (تاریخچه) ولی در رتبه‌بندی/امتیاز فصل حساب نمی‌شوند. */
+  function tourWithdrawn(tid){
+    try {
+      const r = loadResults()[tid];
+      const w = r && r.withdrawn;
+      return (w && typeof w === 'object' && !Array.isArray(w)) ? w : {};
+    } catch(e){ return {}; }
+  }
+  function isWithdrawn(tid, pid){
+    const w = tourWithdrawn(tid);
+    return !!(w[String(pid)] || w[pid]);
+  }
+  function withdrawInfo(tid, pid){ const w = tourWithdrawn(tid); return w[String(pid)] || w[pid] || null; }
+  function setWithdrawn(tid, pid, info){
+    const all = loadResults();
+    if (!all[tid]) all[tid] = { participants: [], top: {} };
+    const w = Object.assign({}, (all[tid].withdrawn && typeof all[tid].withdrawn === 'object') ? all[tid].withdrawn : {});
+    if (info) w[String(pid)] = info; else delete w[String(pid)];
+    all[tid].withdrawn = w;
+    saveResults(all);
+  }
+
+  /* ── رتبه‌بندی یک مسابقه (تک‌روزه یا چندروزه) ──────────────────────────────
+     ورودی: مسابقه + کارت‌ها (آرایهٔ {tour,pid,strokes,day}) + لیست آزادها.
+     خروجی: {days:[{idx,label,date,par,rows:[]}], total:[rows], withdrawn:[...]}
+     • معیار برنده: کمترین مجموع ضربه (خواستهٔ کاربر)
+     • مساوی: ۱) کمتر بودن «در برابر پار» ۲) روزهای بازی‌شدهٔ بیشتر ۳) نتیجهٔ روز آخر
+     • انصرافی‌ها در جدول جدا می‌آیند و رتبه نمی‌گیرند. */
+  function rankTournament(t, cards, opts){
+    opts = opts || {};
+    const days = tourDaysOf(t);
+    const multi = days.length > 0;
+    const nameOf = opts.nameOf || (pid => {
+      const s = String(pid);
+      if (s.startsWith('free:')) return s.slice(5);
+      return '';
+    });
+    const wd = opts.withdrawn || {};
+    const freeList = (opts.free || []).slice();
+    const list = Array.isArray(cards) ? cards.filter(c => c && +c.tour === +t[0]) : [];
+
+    /* گروه‌بندی کارت‌ها: (pid, day). هر کارت = یک روز. */
+    const byPid = new Map();
+    const put = (pid, day, strokes, parOfHole) => {
+      const key = String(pid);
+      if (!byPid.has(key)) byPid.set(key, { pid, days: new Map() });
+      const slot = byPid.get(key);
+      const cur = slot.days.get(day) || { strokes: {} };
+      Object.assign(cur.strokes, strokes || {});
+      slot.days.set(day, cur);
+    };
+    list.forEach(c => {
+      /* کارت‌های قدیمیِ بدون day در مسابقهٔ چندروزه «روز اول» حساب می‌شوند (سازگاری با دادهٔ قبل) */
+      const raw = (c.day == null || !Number.isFinite(+c.day)) ? 0 : +c.day;
+      const day = multi ? Math.max(0, Math.min(days.length - 1, raw)) : 0;
+      put(c.pid, day, c.strokes || {});
+    });
+
+    const holePar = {};   /* h → par  (برای همه یکسان) */
+    const holeDay = {};   /* h → day */
+    if (multi){
+      days.forEach((d, i) => {
+        const pars = parsOf(d.course) || [];
+        d.holeIds.forEach(h => { holePar[h] = +pars[h - 1] || 4; holeDay[h] = i; });
+      });
+    } else {
+      const pars = parsOf(t[3]) || [];
+      tourHoleIds(t).forEach(h => { holePar[h] = +pars[h - 1] || 4; holeDay[h] = 0; });
+    }
+    const dayHoles = days.length ? days.map(d => d.holeIds) : [tourHoleIds(t)];
+
+    const rowsOf = (pid, slot, dayFilter) => {
+      const strokes = {};
+      let played = 0, total = 0, par = 0;
+      const src = slot ? slot.days : new Map();
+      src.forEach((v, day) => {
+        if (dayFilter != null && day !== dayFilter) return;
+        Object.keys(v.strokes || {}).forEach(h => {
+          const hv = +v.strokes[h];
+          if (!Number.isFinite(hv) || hv <= 0) return;
+          if (holePar[h] === undefined) return;     /* میدانِ این مسابقه نیست */
+          if (strokes[h] !== undefined) return;      /* تکرار: اولی */
+          strokes[h] = hv; played++; total += hv; par += holePar[h];
+        });
+      });
+      return { strokes, played, total, par, diff: total - par };
+    };
+
+    const mkRow = (pid, name) => {
+      const slot = byPid.get(String(pid)) || null;
+      const all = rowsOf(pid, slot, null);
+      const perDay = dayHoles.map((_hs, i) => rowsOf(pid, slot, i));
+      const daysPlayed = perDay.filter(d => d.played > 0).length;
+      const lastDayIdx = (() => { for (let i = perDay.length - 1; i >= 0; i--) if (perDay[i].played) return i; return -1; })();
+      return {
+        pid, name, free: String(pid).startsWith('free:'),
+        total: all.total, par: all.par, diff: all.diff, nH: all.played,
+        daysPlayed, perDay, lastDay: lastDayIdx >= 0 ? perDay[lastDayIdx] : null,
+        strokes: all.strokes,
+      };
+    };
+
+    const cmp = (a, b) => {
+      if (a.nH === 0 && b.nH > 0) return 1;
+      if (b.nH === 0 && a.nH > 0) return -1;
+      if (a.total !== b.total) return a.total - b.total;              /* ۱) کمترین مجموع ضربه */
+      if (a.diff !== b.diff) return a.diff - b.diff;                  /* ۲) در برابر پار */
+      if (b.daysPlayed !== a.daysPlayed) return b.daysPlayed - a.daysPlayed; /* ۳) کامل‌تر */
+      const la = a.lastDay ? a.lastDay.total : Infinity, lb = b.lastDay ? b.lastDay.total : Infinity;
+      if (la !== lb) return la - lb;                                   /* ۴) روز آخر */
+      return 0;
+    };
+    const assignRanks = arr => {
+      arr.forEach((r, i) => {
+        if (i > 0 && cmp(arr[i - 1], r) === 0) r.rank = arr[i - 1].rank;
+        else r.rank = i + 1;
+      });
+      return arr;
+    };
+
+    /* بازیکنان: هر کسی که کارت دارد + آزادهای ثبت‌شده + انصرافی‌ها */
+    const pids = [];
+    const seen = new Set();
+    const addPid = pid => { const k = String(pid); if (seen.has(k)) return; seen.add(k); pids.push(pid); };
+    byPid.forEach(v => addPid(v.pid));
+    freeList.forEach(n => addPid('free:' + n));
+    Object.keys(wd || {}).forEach(k => {
+      if (k.startsWith('free:')) addPid(k);
+      else if (Number.isFinite(+k)) addPid(+k);
+    });
+
+    const totalRows = [];
+    const withdrawnRows = [];
+    pids.forEach(pid => {
+      const name = nameOf(pid) || String(pid);
+      const row = mkRow(pid, name);
+      const w = wd[String(pid)];
+      if (w){ row.withdrawn = true; row.withdrawAt = w.at || ''; row.withdrawNote = w.note || ''; withdrawnRows.push(row); }
+      else totalRows.push(row);
+    });
+    totalRows.sort(cmp);
+    assignRanks(totalRows);
+
+    /* جدول هر روز: فقط کسانی که آن روز کارت دارند (انصرافی‌ها علامت می‌خورند) */
+    const dayTables = dayHoles.map((hs, i) => {
+      const rows = [];
+      pids.forEach(pid => {
+        const row = mkRow(pid, nameOf(pid) || String(pid));
+        const d = row.perDay[i];
+        if (!d || !d.played) return;
+        const w = wd[String(pid)];
+        rows.push({ pid, name: row.name, free: row.free, total: d.total, par: d.par, diff: d.diff, nH: d.played,
+                    strokes: d.strokes, withdrawn: !!w });
+      });
+      const live = rows.filter(r => !r.withdrawn).sort(cmp);
+      assignRanks(live);
+      return {
+        idx: i,
+        label: days.length ? days[i].label : 'تنها روز',
+        date: days.length ? days[i].d : (t[5] || ''),
+        course: days.length ? days[i].course : +t[3],
+        holeIds: hs,
+        par: dayHoles[i].reduce((a, h) => a + (holePar[h] || 0), 0),
+        rows: live.concat(rows.filter(r => r.withdrawn)),
+        complete: rows.filter(r => !r.withdrawn).length > 0 && hs.every(h => rows.some(r => r.strokes[h] != null)),
+      };
+    });
+
+    return {
+      multi, days, layout: tourHoleLayout(t), dayTables, total: totalRows, withdrawn: withdrawnRows,
+      holePar, holeDay, parTotal: Object.keys(holePar).reduce((a, h) => a + holePar[h], 0),
+    };
+  }
+
   /* مسابقات ماهانه: جمعهٔ آخر هر ماه، ۱۸ حفره، زمین مسجدسلیمان */
   const TOURNAMENTS = [
     [1,'جام فروردین',1,1,18,'2026-04-17'],[2,'جام اردیبهشت',1,1,18,'2026-05-15'],
@@ -728,7 +970,7 @@
     RANK_DEF.forEach(rk => { if (pts >= rk[2]) r = rk; });
     return r;
   }
-  const FORM_META = { 'اول': {c:'w', t:'ق'}, 'دوم': {c:'p2', t:'۲'}, 'سوم': {c:'p3', t:'۳'}, 'شرکت‌کننده': {c:'p4', t:'ش'} };
+  const FORM_META = { 'اول': {c:'w', t:'ق'}, 'دوم': {c:'p2', t:'۲'}, 'سوم': {c:'p3', t:'۳'}, 'شرکت‌کننده': {c:'p4', t:'ش'}, 'انصراف': {c:'p4', t:'✕'} };
 
   /* مقام‌های رسمی کشوری؛ چهارم/پنجمِ قدیمی فقط از کارت‌های واقعاً ثبت‌شده و کامل
      بازسازی می‌شوند، نه کارت‌های تولیدی و نه ترتیب لیست شرکت‌کنندگان. مساوی/ابهام ← بدون حدس. */
@@ -883,12 +1125,54 @@
       });
     });
 
-    scorecards.forEach(c => {
+    /* MULTIDAY_V1 — کارت‌های یک بازیکن در یک مسابقهٔ چندروزه با هم جمع می‌شوند:
+       یک ردیف در کارنامه با «مجموع همهٔ روزها» و تفکیک روزها در c.days.
+       مسابقهٔ یک‌روزه دقیقاً مثل قبل (هر کارت = یک ردیف). */
+    const mergedCards = (() => {
+      if (!scorecards.some(c => c && c.day != null)) return null;   /* هیچ کارتِ روزانه‌ای نیست */
+      const out = [], index = new Map();
+      scorecards.forEach(c => {
+        const t = info[c.tour];
+        if (!t || !isMultiDay(t)){ out.push(c); return; }
+        const key = String(c.tour) + '|' + String(c.pid);
+        if (!index.has(key)){
+          const item = { tour: c.tour, pid: c.pid, strokes: {}, _days: [] };
+          index.set(key, item); out.push(item);
+        }
+        const item = index.get(key);
+        Object.keys(c.strokes || {}).forEach(h => { if (item.strokes[h] === undefined) item.strokes[h] = c.strokes[h]; });
+        item._days.push(c);
+      });
+      out.forEach(c => {
+        if (!c._days) return;
+        const t = info[c.tour], days = tourDaysOf(t);
+        c.days = days.map((d, i) => {
+          const cardsOfDay = c._days.filter(x => +x.day === i);
+          const pars = parsOf(d.course) || [];
+          let total = 0, par = 0, n = 0;
+          cardsOfDay.forEach(x => Object.keys(x.strokes || {}).forEach(h => {
+            if (d.holeIds.indexOf(+h) < 0) return;
+            const v = +x.strokes[h]; if (!Number.isFinite(v) || v <= 0) return;
+            total += v; par += (+pars[+h - 1] || 4); n++;
+          }));
+          return { idx: i, label: d.label, date: d.d, course: d.course, holeIds: d.holeIds,
+                   total, par, n, diff: total - par, played: n > 0 };
+        });
+        c.total = Object.keys(c.strokes).reduce((a, h) => a + (+c.strokes[h] || 0), 0);
+        delete c._days;
+      });
+      return out;
+    })();
+    const cardsForCompute = mergedCards || scorecards;
+
+    cardsForCompute.forEach(c => {
       const t = info[c.tour];
       if (!t) return;
       const j = jalaliInfo(dateFrom(t[5]));
       const res = scoredTours.has(c.tour) ? results[c.tour] : null;
       const top = res ? (res.top || {}) : null;
+      const wd = (res && res.withdrawn && typeof res.withdrawn === 'object') ? res.withdrawn : {};
+      const out_ = !!wd[String(c.pid)];                    /* انصراف: در کارنامه هست، در امتیاز نه */
       let rank = null, place = null, pts = 0;
       if (res){
         // امتیاز قبلاً از نتیجه داده شد؛ اینجا فقط رتبهٔ نمایشی برای کارت
@@ -896,32 +1180,53 @@
         place = rank;
       } else {
         const ptsRule = rules[t[2]];
-        const group = scorecards.filter(x => x.tour === c.tour).sort((a,b) => a.total - b.total);
+        const group = cardsForCompute.filter(x => x.tour === c.tour && !wd[String(x.pid)]).sort((a,b) => a.total - b.total);
         rank = group.indexOf(c) + 1;
         place = Math.min(rank, 4);
-        pts = ptsRule[place - 1];
-        PTS[c.pid] += pts;
-        MONTH_PTS[j.monthFa] = MONTH_PTS[j.monthFa] || {};
-        MONTH_PTS[j.monthFa][c.pid] = (MONTH_PTS[j.monthFa][c.pid] || 0) + pts;
+        pts = out_ ? 0 : (ptsRule[place - 1] || 0);
+        if (!out_){
+          PTS[c.pid] += pts;
+          MONTH_PTS[j.monthFa] = MONTH_PTS[j.monthFa] || {};
+          MONTH_PTS[j.monthFa][c.pid] = (MONTH_PTS[j.monthFa][c.pid] || 0) + pts;
+        }
       }
+      const multi = isMultiDay(t);
       const pars = parsOf(t[3]);
-      const hs = tourHoleIds(t);
+      const layoutPar = {};
+      tourHoleLayout(t).forEach(l => { layoutPar[l.h] = l.par; });
+      const hs = multi ? Object.keys(c.strokes).map(Number).filter(h => layoutPar[h] !== undefined)
+                       : tourHoleIds(t);
       let birdies = 0, parsN = 0, bogeys = 0, dbog = 0;
       hs.forEach(h => {
-        const s = c.strokes[h], p = pars[h-1];
+        const s = c.strokes[h], p = multi ? layoutPar[h] : pars[h-1];
         if (s === p - 1) birdies++;
         else if (s === p) parsN++;
         else if (s === p + 1) bogeys++;
         else if (s > p + 1) dbog++;
       });
       TOTAL_BIRDIES += birdies;
-      const parTotal = hs.reduce((a,h)=>a+(pars[h-1]||0),0);
+      const parTotal = multi ? hs.reduce((a,h)=>a+(layoutPar[h]||0),0)
+                             : hs.reduce((a,h)=>a+(pars[h-1]||0),0);
       const vspar = c.total - parTotal;
       CARDS[c.pid] = CARDS[c.pid] || [];
-      CARDS[c.pid].push({
+      const cardRec = {
         tour: c.tour, name: t[1], date: t[5], lvl: t[2], course: t[3],
-        total: c.total, par: parTotal, vspar, rank, result: RESULT_LABEL[place-1],
+        total: c.total, par: parTotal, vspar, rank: out_ ? null : rank,
+        result: out_ ? 'انصراف' : RESULT_LABEL[place-1],
         birdies, pars: parsN, bogeys, dbog, strokes: c.strokes,
+      };
+      /* فیلدهای تازه فقط وقتی لازم‌اند اضافه می‌شوند تا خروجی تک‌روزه دست‌نخورده بماند */
+      if (multi){ cardRec.multi = true; cardRec.days = c.days || null; }
+      if (out_) cardRec.withdrawn = true;
+      CARDS[c.pid].push(cardRec);
+    });
+    /* WITHDRAW_V1 — فهرست انصراف‌ها برای پنل‌ها (نمایش «انصراف» به‌جای نتیجه) */
+    const WITHDRAWN = {};
+    Object.keys(results).forEach(tid => {
+      const w = results[tid] && results[tid].withdrawn;
+      if (w && typeof w === 'object') Object.keys(w).forEach(pid => {
+        WITHDRAWN[tid] = WITHDRAWN[tid] || {};
+        WITHDRAWN[tid][pid] = w[pid];
       });
     });
     const ST = {};
@@ -1172,7 +1477,7 @@
       CAREER, PTS, CARDS, ST, LB, SKILLS, PHASE_PTS, PHASE_CHAMP, MONTH_PTS, MONTHLY_TOT,
       PHASE_TOT, PHASE_ORDER,
       MONTHS_SEASON, champM, champName, BEST_ROUNDS, HOLE_DIFF, COURSE_STATS,
-      PLAYER_COURSE, PAR_TYPE, TOT_PTS, MATCHES_HELD, GOLD_COUNT, AVG_HCP, NEXT_T,
+      PLAYER_COURSE, PAR_TYPE, TOT_PTS, MATCHES_HELD, GOLD_COUNT, AVG_HCP, NEXT_T, WITHDRAWN,
       TOTAL_MATCHES, COURSE_COUNT,
       COUNTDOWN, RANK_COUNT, TOTAL_BIRD: TOTAL_BIRDIES, PRACTICE_DAYS, COURSE_DAYS,
     };
@@ -1210,30 +1515,59 @@
         if (!c || typeof c !== 'object' || Array.isArray(c) || isArchivedCourse(c)) return null;
         return [courseIdOf(c, i), c.name, c.loc, (c.pars && c.pars.length) ? c.pars.length : c.holes];
       }).filter(Boolean)),
-      tournaments: visibleTours().map(t => {
-        const ov = loadTourOverride()[t[0]];
-        if (!ov) return t;
-        const holeN = (Array.isArray(ov.holeIds) && ov.holeIds.length) ? ov.holeIds.length : (ov.holes != null ? +ov.holes : t[4]);
-        return [t[0], ov.name || t[1], ov.lvl != null ? +ov.lvl : t[2], ov.course != null ? +ov.course : t[3], holeN, ov.date || t[5]];
-      }).concat(extra.tournaments.map((t, i) => {
-        const n = (Array.isArray(t.holeIds) && t.holeIds.length) ? t.holeIds.length : +t.holes;
-        return [1000+i, t.name, +t.lvl, +t.course, n, t.date];
-      })),
+      tournaments: (() => {
+        /* MULTIDAY_V1 — مدل روزها به هر مسابقه وصل می‌شود، و اگر چندروزه باشد
+           «تعداد میدان» = مجموع میدان‌های همهٔ روزها (نه میدان‌های یک روز). */
+        const attach = (arr, t) => {
+          let days = null;
+          if (Array.isArray(t.days) && t.days.length){ days = t.days; }
+          else if (Array.isArray(t.holeIds) && t.holeIds.length){ days = [{ d: t.date, course: +t.course, holeIds: t.holeIds.slice(), label: 'روز ۱' }]; }
+          if (days && days.length) arr.days = days;
+          if (days && days.length > 1){
+            const seen = new Set(); let n = 0;
+            days.forEach(d => (d.holeIds || []).forEach(h => { if (!seen.has(+h)){ seen.add(+h); n++; } }));
+            if (n) arr[4] = n;
+            if (!arr[3] && days[0].course) arr[3] = +days[0].course;
+          }
+          return arr;
+        };
+        const ovs = loadTourOverride();
+        return visibleTours().map(t => {
+          const ov = ovs[t[0]];
+          if (!ov) return t;
+          const holeN = (Array.isArray(ov.holeIds) && ov.holeIds.length) ? ov.holeIds.length : (ov.holes != null ? +ov.holes : t[4]);
+          const row = [t[0], ov.name || t[1], ov.lvl != null ? +ov.lvl : t[2], ov.course != null ? +ov.course : t[3], holeN, ov.date || t[5]];
+          return attach(row, ov.days ? ov : t);
+        }).concat(extra.tournaments.map((t, i) => {
+          const n = (Array.isArray(t.holeIds) && t.holeIds.length) ? t.holeIds.length : +t.holes;
+          return attach([1000+i, t.name, +t.lvl, +t.course, n, t.date], t);
+        }));
+      })(),
       scorecards: genScorecards(players).concat(extra.scorecards.map(s => {
         const tour = +s.tour, pid = +s.pid;
         const ex = extra.tournaments[tour - 1000];
         const rule = ex && ex.rule === 'full' ? 'full' : 'normal';   /* قانون فول: سقف ضربهٔ هر حفره (پار۳≤۷ • پار۴≤۹ • پار۵≤۱۱) */
         const parsL = ex ? parsOf(+ex.course) : [];
         const raw = Object.fromEntries(Object.entries(s.strokes).map(([h,v]) => [+h, +v]));
+        /* چندروزه: سقف قانون فول با پارِ همان روزِ همان میدان حساب می‌شود */
+        let parFor = h => parsL[h-1];
+        if (ex && Array.isArray(ex.days) && ex.days.length > 1){
+          const dm = {};
+          ex.days.forEach(dday => {
+            const dp = parsOf(+dday.course) || [];
+            (dday.holeIds || []).forEach(h => { if (dm[h] === undefined) dm[h] = +dp[h-1]; });
+          });
+          parFor = h => dm[h];
+        }
         const st = {}; const caps = {};
         let total = 0;
         Object.keys(raw).forEach(hk => {
           const h = +hk; let v = raw[h];
-          if (rule === 'full'){ const cap = holeCap(parsL[h-1]); if (cap && v > cap){ caps[h] = v; v = cap; } }
+          if (rule === 'full'){ const cap = holeCap(parFor(h)); if (cap && v > cap){ caps[h] = v; v = cap; } }
           st[h] = v; total += v;
         });
         const cappedN = Object.keys(caps).length;
-        return { tour, pid, strokes: st, total, rule, capped: cappedN, caps,
+        return { tour, pid, day: (s.day != null ? +s.day : undefined), strokes: st, total, rule, capped: cappedN, caps,
           rawTotal: cappedN ? Object.values(raw).reduce((a,b)=>a+(+b),0) : undefined };
       })),
       activities: genActivities(players).filter((a, i) => !loadDelActs().includes(i)),
@@ -1391,7 +1725,8 @@
     loadTourRules, saveTourRules, loadResults, loadResultsDel, addResultsTomb, saveResults, loadPrograms, savePrograms,
     loadHiddenTours, saveHiddenTours, isTourHidden, visibleTours, holeCap, tourRuleOf,
     loadDelActs, saveDelActs, loadExtraTours, prizesOf,
-    parsOf, PAR_MAP, indexOf, INDEX_MAP, COURSE_INDEX, distancesOf, SCALE, scaleStep, scaleIndex, scaleVsPar, holeName, tourHoleIds, tourPars, loadCourseOverride, loadTourOverride, applyCourseOverrides,
+    parsOf, PAR_MAP, indexOf, INDEX_MAP, COURSE_INDEX, distancesOf, SCALE, scaleStep, scaleIndex, scaleVsPar, holeName, tourHoleIds, tourPars, tourDaysOf, isMultiDay, tourAllHoleIds, dayPars, dayParTotal, tourParTotal,
+    tourHoleLayout, rankTournament, tourWithdrawn, isWithdrawn, withdrawInfo, setWithdrawn, loadCourseOverride, loadTourOverride, applyCourseOverrides,
     courseIdOf, isArchivedCourse, courseRecords, courseById, createCourse, updateCourse, archiveCourse, restoreCourse,
     compute, careerStats, nationalPlaces, loadState, loadPlayers, loadCustomPlayers, customPlayerOffsets, loadPlayerUsers, savePlayerUsers,
     IR_HOLIDAYS, holidaysOf, isHoliday,

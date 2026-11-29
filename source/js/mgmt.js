@@ -2908,6 +2908,105 @@
   }
 
   /* ── تب مسابقات ── */
+  /* ═══ MULTIDAY_V1 — طراحی روزهای مسابقه ══════════════════════════════════
+     برای هر روز: تاریخ + زمین + میدان‌ها. تعداد روزها از بازهٔ تاریخ شروع/پایان می‌آید.
+     «یکسان برای همه»: میدان‌های هر روز روی خود مسابقه ذخیره می‌شود، نه روی بازیکن. */
+  function multiDayBoxHtml(days, courses){
+    const n = days.length;
+    const parOf = d => (D.parsOf(d.course) || []).filter((_p, i) => d.holeIds.indexOf(i + 1) >= 0).reduce((a, p) => a + (+p || 4), 0);
+    return `<div class="form-section" style="margin-top:6px">🗓 میدان‌های هر روز <span class="chip gold" style="font-size:10px">برای همهٔ بازیکنان یکسان</span></div>
+      <div style="font-size:11px;color:var(--muted);margin:2px 0 8px">اگر مسابقه چندروزه است، برای هر روز زمین و میدان‌های همان روز را مشخص کنید. روز دوم به بعد می‌تواند متفاوت باشد — ولی برای همهٔ بازیکنان همان روز یکسان است. یک‌روزه را خالی بگذارید تا از «میدان‌های مسابقه» بالا استفاده شود.</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:9px">
+      ${days.map((d, i) => `<div class="md-day" data-day="${i}" style="border:1px solid rgba(212,175,55,.28);border-radius:12px;padding:9px 10px;background:rgba(212,175,55,.04)">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+          <b style="font-size:11.5px;color:var(--gold-l)">روز ${D.fa(i + 1)}</b>
+          <span style="font-size:10px;color:var(--muted)">${D.fa((D.jalaliInfo(new Date(D.dateFrom(d.d)))).dd)} ${(D.jalaliInfo(new Date(D.dateFrom(d.d)))).monthFa}</span>
+          <span class="chip ${d.holeIds.length ? 'green' : 'dim'}" style="font-size:9.5px;margin-inline-start:auto" data-md-chip="${i}">${d.holeIds.length ? D.fa(d.holeIds.length) + ' میدان' : 'غیرفعال'}</span>
+        </div>
+        <div style="display:flex;gap:5px;margin-bottom:6px">
+          <select class="sel md-crs" data-i="${i}" style="width:100%;font-size:11px">${courseSelectOptions(courses, d.course)}</select>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:4px" data-md-holes="${i}">
+          ${(D.parsOf(d.course) || []).map((p, hi) => `<button type="button" class="md-h${d.holeIds.indexOf(hi + 1) >= 0 ? ' on' : ''}" data-h="${hi + 1}" data-i="${i}" title="پار ${D.fa(p)}">${D.fa(hi + 1)}</button>`).join('')}
+        </div>
+        <div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap">
+          <button type="button" class="btn sm ghost md-q" data-i="${i}" data-q="all" style="font-size:9px;padding:2px 7px">همه</button>
+          <button type="button" class="btn sm ghost md-q" data-i="${i}" data-q="none" style="font-size:9px;padding:2px 7px">هیچ</button>
+          <button type="button" class="btn sm ghost md-q" data-i="${i}" data-q="copy" style="font-size:9px;padding:2px 7px">= روز قبل</button>
+          <span style="font-size:9.5px;color:var(--muted);margin-inline-start:auto" data-md-par="${i}">پار ${D.fa(parOf(d))}</span>
+        </div>
+      </div>`).join('')}
+      </div>
+      <style>.md-h{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);color:inherit;border-radius:7px;padding:4px 0;font-size:11px;cursor:pointer}.md-h.on{background:rgba(30,187,138,.16);border-color:rgba(30,187,138,.55);color:#8ef0c9;font-weight:800}</style>`;
+  }
+  function bindMultiDay(box, days){
+    if (!box) return days;
+    const sync = () => {
+      days.forEach((d, i) => {
+        const sel = box.querySelector('.md-crs[data-i="' + i + '"]');
+        if (sel) d.course = +sel.value;
+        const chips = [...box.querySelectorAll('[data-md-holes="' + i + '"] .md-h.on')].map(b => +b.dataset.h);
+        d.holeIds = chips.sort((a, b) => a - b);
+        const chip = box.querySelector('[data-md-chip="' + i + '"]');
+        if (chip){
+          chip.textContent = d.holeIds.length ? D.fa(d.holeIds.length) + ' میدان' : 'غیرفعال';
+          chip.className = 'chip ' + (d.holeIds.length ? 'green' : 'dim');
+        }
+        const pars = D.parsOf(d.course) || [];
+        const par = d.holeIds.reduce((a, h) => a + (+pars[h - 1] || 4), 0);
+        const pt = box.querySelector('[data-md-par="' + i + '"]');
+        if (pt) pt.textContent = 'پار ' + D.fa(par);
+      });
+    };
+    box.querySelectorAll('.md-h').forEach(b => b.addEventListener('click', () => { b.classList.toggle('on'); sync(); }));
+    box.querySelectorAll('.md-crs').forEach(sel => sel.addEventListener('change', () => {
+      /* با تغییر زمین، شبکهٔ میدان‌های روز از نو ساخته می‌شود (همه انتخاب) */
+      const i = +sel.dataset.i;
+      const grid = box.querySelector('[data-md-holes="' + i + '"]');
+      const pars = D.parsOf(+sel.value) || [];
+      if (grid){
+        grid.innerHTML = pars.map((p, hi) => `<button type="button" class="md-h on" data-h="${hi + 1}" data-i="${i}" title="پار ${D.fa(p)}">${D.fa(hi + 1)}</button>`).join('');
+        grid.querySelectorAll('.md-h').forEach(b => b.addEventListener('click', () => { b.classList.toggle('on'); sync(); }));
+      }
+      days[i].course = +sel.value;
+      days[i].holeIds = pars.map((_p, hi) => hi + 1);
+      sync();
+    }));
+    box.querySelectorAll('.md-q').forEach(b => b.addEventListener('click', () => {
+      const i = +b.dataset.i, q = b.dataset.q;
+      const grid = box.querySelector('[data-md-holes="' + i + '"]');
+      const all = [...grid.querySelectorAll('.md-h')];
+      if (q === 'all') all.forEach(x => x.classList.add('on'));
+      else if (q === 'none') all.forEach(x => x.classList.remove('on'));
+      else if (q === 'copy' && i > 0){
+        const prev = new Set(days[i - 1].holeIds);
+        const prevCourse = days[i - 1].course;
+        const sel = box.querySelector('.md-crs[data-i="' + i + '"]');
+        if (sel && +sel.value !== prevCourse){ /* زمین را هم هم‌سان کن */
+          sel.value = String(prevCourse);
+          const pars = D.parsOf(prevCourse) || [];
+          grid.innerHTML = pars.map((p, hi) => `<button type="button" class="md-h" data-h="${hi + 1}" data-i="${i}" title="پار ${D.fa(p)}">${D.fa(hi + 1)}</button>`).join('');
+          grid.querySelectorAll('.md-h').forEach(x => x.addEventListener('click', () => { x.classList.toggle('on'); sync(); }));
+          days[i].course = prevCourse;
+        }
+        [...grid.querySelectorAll('.md-h')].forEach(x => { x.classList.toggle('on', prev.has(+x.dataset.h)); });
+      }
+      sync();
+    }));
+    sync();
+    return days;
+  }
+  /* روزهای پیش‌فرض از بازهٔ شروع/پایان: هر روز = کل میدان‌های مسابقه روی زمینِ اصلی */
+  function defaultDays(startISO, endISO, course, holeIds){
+    const n = Math.max(1, Math.min(14, Math.round((D.dateFrom(endISO) - D.dateFrom(startISO)) / 86400000) + 1));
+    const out = [];
+    for (let i = 0; i < n; i++){
+      const iso = new Date(D.dateFrom(startISO).getTime() + i * 86400000).toISOString().slice(0, 10);
+      out.push({ d: iso, course: +course, holeIds: (holeIds || []).slice(), label: 'روز ' + D.fa(i + 1) });
+    }
+    return out;
+  }
+
   function mgmtTournaments(body){
     const S = gstate().S;
     const rules = D.loadTourRules ? D.loadTourRules() : D.PTS_RULE;
@@ -2947,6 +3046,7 @@
         <div><label>🎟 امتیاز شرکت</label><input class="input" id="mt-entry" type="number" min="0" value="5" style="width:100%"></div>
       </div>
       <div id="mt-holes-box" style="margin-top:12px"></div>
+      <div id="mt-days-box" style="margin-top:12px"></div>
       <div class="field-grid" style="margin-top:10px">
         <div><label>تاریخ شروع <small>(شمسی)</small></label><div id="mt-start"></div></div>
         <div><label>تاریخ پایان <small>(شمسی)</small></label><div id="mt-end"></div></div>
@@ -2971,7 +3071,9 @@
           <div style="font-size:10px;color:var(--muted);margin-top:3px">🏆${D.fa(pr[0])} 🥈${D.fa(pr[1])} 🥉${D.fa(pr[2])} 🎟${D.fa(pr[3])}</div></td>
         <td><span class="chip ${t[2]===4?'purple':t[2]===1?'gold':t[2]===2?'green':'blue'}">${D.isMiniTour && D.isMiniTour(t) ? '⛳ مینی گلف' : ('سطح ' + D.fa(t[2]))}</span></td>
         <td style="color:var(--muted)">${D.isMiniTour && D.isMiniTour(t) ? '—' : esc(D.COURSE_NAME[t[3]]||'—')}</td>
-        <td style="color:var(--muted);font-size:11px">${D.isMiniTour && D.isMiniTour(t) ? (D.fa(t[4]) + ' حفره') : esc((D.tourHoleIds(t)||[]).map(h => holeName(h)).join('، ') || (D.fa(t[4]) + ' میدان'))}</td>
+        <td style="color:var(--muted);font-size:11px">${D.isMultiDay && D.isMultiDay(t)
+          ? `<span class="chip purple" style="font-size:9.5px">${D.fa(D.tourDaysOf(t).length)} روزه</span> ${D.fa(D.tourDaysOf(t).length ? D.tourDaysOf(t).reduce((a, d) => a + d.holeIds.length, 0) : t[4])} میدان`
+          : (D.isMiniTour && D.isMiniTour(t) ? (D.fa(t[4]) + ' حفره') : esc((D.tourHoleIds(t)||[]).map(h => holeName(h)).join('، ') || (D.fa(t[4]) + ' میدان')))}</td>
         <td class="ltr" style="color:var(--muted);font-size:11.5px">${D.fa(j.dd)} ${j.monthFa}</td>
         <td><span class="chip ${past?'dim':'green'}">${past?'برگزار شده':'آینده'}</span></td>
         <td><div class="row-actions">
@@ -3009,6 +3111,28 @@
       }
       html += '</div>';
       box.innerHTML = html;
+      paintDays();
+    }
+    /* چندروزه: تعداد روز از بازهٔ تاریخ‌ها؛ میدان‌های هر روز برای همه یکسان */
+    let mdDays = [];
+    let mdTouched = false;
+    function paintDays(){
+      const box = $('#mt-days-box'); if (!box) return;
+      if (!$('#mt-start')._value() || !$('#mt-end')._value()) return;
+      const n = tourDays();
+      const course = +($('#mt-crs') ? $('#mt-crs').value : 0);
+      const holeIds = selectedHoleIds($('#mt-holes-box'));
+      if (!mdTouched || mdDays.length !== n){
+        mdDays = defaultDays($('#mt-start')._value(), $('#mt-end')._value(), course, holeIds);
+        mdTouched = false;
+      } else {
+        /* تاریخ‌ها را با بازه هم‌تراز کن (میدان‌ها دست‌نخورده می‌مانند) */
+        mdDays.forEach((d, i) => { d.d = new Date(D.dateFrom($('#mt-start')._value()).getTime() + i * 86400000).toISOString().slice(0, 10); });
+      }
+      box.innerHTML = multiDayBoxHtml(mdDays, gstate().S.courses);
+      bindMultiDay(box, mdDays);
+      box.querySelectorAll('.md-h, .md-crs, .md-q').forEach(el => el.addEventListener('click', () => { mdTouched = true; }, true));
+      box.querySelectorAll('.md-crs').forEach(el => el.addEventListener('change', () => { mdTouched = true; }));
     }
     renderTourSch();
     $('#rules-save').addEventListener('click', () => {
@@ -3023,7 +3147,9 @@
       bindHolePicker(box);
     }
     paintMtHoles();
+    $('#mt-holes-box').addEventListener('click', () => { setTimeout(() => { try { paintDays(); } catch(e){} }, 0); });
     $('#mt-crs').addEventListener('change', paintMtHoles);
+    $('#mt-crs').addEventListener('change', () => { try { paintDays(); } catch(e){} });
     /* مینی گلف: زمین، قانون مسابقه و انتخاب میدان پنهان — فقط «تعداد حفره» */
     function syncMtLevel(){
       const mini = D.isMiniLvl ? D.isMiniLvl(+$('#mt-lvl').value) : +$('#mt-lvl').value === 4;
@@ -3063,8 +3189,19 @@
         holes = holeIds.length;
         rule = ($('#mt-rule') ? $('#mt-rule').value : 'normal');
       }
+      /* چندروزه: هر روز میدان‌های خودش را دارد؛ اگر تعداد روز > ۱ باشد ذخیره می‌شود.
+         میدان‌های «کل مسابقه» = اجتماع میدان‌های همهٔ روزها (برای سازگاری با کدهای قدیمی). */
+      let days = null;
+      if (mdDays.length > 1 && mdDays.every(d => d.holeIds.length)){
+        days = mdDays.map((d, i) => ({ d: d.d, course: +d.course, holeIds: d.holeIds.slice(), label: 'روز ' + D.fa(i + 1) }));
+        const all = [];
+        days.forEach(d => d.holeIds.forEach(h => { if (all.indexOf(h) < 0) all.push(h); }));
+        if (all.length) holeIds = all.sort((a, b) => a - b);
+        holes = holeIds.length;
+        course = days[0].course;
+      }
       rawTours.push({ name: name || 'مسابقه ' + D.fa(rawTours.length+1), lvl, course, holes, holeIds, date: start, end, time: $('#mt-time').value,
-        rule,
+        rule, days: days || undefined,
         p1: +($('#mt-p1').value||0), p2: +($('#mt-p2').value||0), p3: +($('#mt-p3').value||0), entry: +($('#mt-entry').value||0), schedule });
       saveTours(rawTours); APP.reloadData(); APP.go('mgmt'); mgmtTab='tournaments';
       APP.toast('مسابقه «' + (name||'بدون نام') + '» ثبت شد ✓', 'green');
@@ -3134,6 +3271,7 @@
         </select></div>
       </div>
       <div id="et-holes-box" style="margin-top:12px"></div>
+      <div id="et-days-box" style="margin-top:12px"></div>
       <div class="form-section" style="margin-top:10px">🏆 امتیازهای مسابقه</div>
       <div class="field-grid">
         <div><label>نفر اول</label><input class="input" id="et-p1" type="number" min="0" value="${D.prizesOf(t)[0]}" style="width:100%"></div>
@@ -3157,6 +3295,46 @@
     }
     paintEtHoles();
     $('#et-crs').addEventListener('change', paintEtHoles);
+    /* MULTIDAY_V1 — روزهای مسابقه در ویرایش: اگر مسابقه روز دارد، همان‌ها می‌آیند */
+    let etDays = (D.tourDaysOf(t) || []).map(d => ({ d: d.d, course: d.course, holeIds: d.holeIds.slice(), label: d.label }));
+    let etTouched = etDays.length > 0;
+    function paintEtDays(force){
+      const box = $('#et-days-box'); if (!box) return;
+      const mini = D.isMiniLvl ? D.isMiniLvl(+$('#et-lvl').value) : +$('#et-lvl').value === 4;
+      if (mini){ box.innerHTML = ''; return; }
+      const course = +($('#et-crs') ? $('#et-crs').value : t[3]);
+      const holeIds = selectedHoleIds($('#et-holes-box'));
+      if (!etTouched || force === true){
+        if (!etDays.length || force === true) etDays = defaultDays(t[5], t[5], course, holeIds);
+      }
+      /* یک روزه: کل میدان‌های انتخاب‌شده روی همان یک روز */
+      if (etDays.length === 1){ etDays[0] = { d: (D.tourDaysOf(t)[0] || {}).d || t[5], course, holeIds: holeIds.length ? holeIds : etDays[0].holeIds, label: 'روز ۱' }; }
+      box.innerHTML = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 6px">
+          <b style="font-size:12px">🗓 چندروزه؟</b>
+          <span style="font-size:10.5px;color:var(--muted)">روز اضافه کنید تا مسابقه چندروزه شود (میدان‌های هر روز برای همه یکسان)</span>
+          <button type="button" class="btn sm ghost" id="et-day-add" style="font-size:10px;padding:3px 9px">+ روز</button>
+          ${etDays.length > 1 ? '<button type="button" class="btn sm ghost" id="et-day-reset" style="font-size:10px;padding:3px 9px">↺ یک‌روزه</button>' : ''}
+        </div>` + (etDays.length > 1 ? multiDayBoxHtml(etDays, gstate().S.courses) : '');
+      const inner = $('#et-days-box');
+      if (etDays.length > 1) bindMultiDay(inner, etDays);
+      const addB = $('#et-day-add');
+      if (addB) addB.addEventListener('click', () => {
+        const last = etDays[etDays.length - 1] || { d: t[5], course, holeIds };
+        etDays.push({ d: new Date(D.dateFrom(last.d || t[5]).getTime() + 86400000).toISOString().slice(0, 10),
+                      course: last.course, holeIds: (last.holeIds || []).slice(), label: 'روز ' + D.fa(etDays.length + 1) });
+        etTouched = true; paintEtDays();
+      });
+      if (etDays.length > 1){
+        inner.querySelectorAll('.md-h, .md-crs, .md-q').forEach(el => el.addEventListener('click', () => { etTouched = true; }, true));
+        inner.querySelectorAll('.md-crs').forEach(el => el.addEventListener('change', () => { etTouched = true; }));
+      }
+      const rs = $('#et-day-reset');
+      if (rs) rs.addEventListener('click', () => { etDays = etDays.slice(0, 1); etTouched = false; paintEtDays(); });
+    }
+    paintEtDays();
+    $('#et-holes-box').addEventListener('click', () => setTimeout(() => { try { paintEtDays(); } catch(e){} }, 0));
+    $('#et-crs').addEventListener('change', () => setTimeout(() => { try { paintEtDays(); } catch(e){} }, 0));
+    $('#et-lvl').addEventListener('change', () => setTimeout(() => { try { paintEtDays(); } catch(e){} }, 0));
     function syncEtLevel(){
       const mini = D.isMiniLvl ? D.isMiniLvl(+$('#et-lvl').value) : +$('#et-lvl').value === 4;
       const cw = $('#et-crs-wrap'), rw = $('#et-rule-wrap'), mw = $('#et-mini-wrap'), hb = $('#et-holes-box');
@@ -3182,7 +3360,15 @@
         if (!holeIds.length){ APP.toast('حداقل یک میدان را انتخاب کنید','red'); return; }
         etCourse = +$('#et-crs').value; etHoles = holeIds.length;
       }
-      const data = { name, date: $('#et-date')._value(), lvl: etLvl, course: etCourse, holes: etHoles, holeIds,
+      /* MULTIDAY_V1: اگر بیش از یک روز تعریف شده، روزها هم ذخیره می‌شوند */
+      let etDayList = null;
+      if (!etMini && etDays.length > 1 && etDays.every(d => (d.holeIds || []).length)){
+        etDayList = etDays.map((d, i) => ({ d: d.d, course: +d.course, holeIds: d.holeIds.slice(), label: 'روز ' + D.fa(i + 1) }));
+        const all = [];
+        etDayList.forEach(d => d.holeIds.forEach(h => { if (all.indexOf(h) < 0) all.push(h); }));
+        holeIds = all.sort((a, b) => a - b); etHoles = holeIds.length; etCourse = etDayList[0].course;
+      }
+      const data = { name, date: $('#et-date')._value(), lvl: etLvl, course: etCourse, holes: etHoles, holeIds, days: etDayList || null,
         p1: +($('#et-p1').value||0), p2: +($('#et-p2').value||0), p3: +($('#et-p3').value||0), entry: +($('#et-entry').value||0) };
       if (base){
         let ov = {};
@@ -3694,60 +3880,206 @@
   function scDraftLoad(){ try { return JSON.parse(localStorage.getItem('ga_score_draft') || '{}'); } catch(e){ return {} } }
   function scDraftSave(d){ try { localStorage.setItem('ga_score_draft', JSON.stringify(d)); } catch(e){} }
   function scDraftTour(tid){ const d = scDraftLoad(); return d[tid] || {}; }
-  /* ثبت نهایی یک کارت پیش‌نویس: رفتن به ga_scorecards (ضربه+جریمه) */
-  function scFinalize(t, pid){
+
+  /* ═══ MULTIDAY_V1 — دسترسی به پیش‌نویس با «روز» ═══════════════════════════
+     تک‌روزه: همان ساختار قبلی { holes:{}, final } — بدون هیچ تغییری در داده.
+     چندروزه: { days:{ "0":{holes:{}}, "1":{holes:{} } }, finalDays:{ "0":true } }
+     هر روز مستقل نهایی می‌شود؛ «final» کل، وقتی همهٔ روزها نهایی شدند. */
+  function isMulti(t){ return !!(D.isMultiDay && D.isMultiDay(t)); }
+  function draftNew(){ return { holes: {}, final: false }; }
+  function dayHolesOf(t, dr, dayIdx){
+    if (!dr) return {};
+    if (!isMulti(t)) return dr.holes || {};
+    const d = dr.days && dr.days[dayIdx];
+    return (d && d.holes) || {};
+  }
+  function setDayHoles(t, dr, dayIdx, holes){
+    if (!isMulti(t)) { dr.holes = holes; return dr; }
+    dr.days = dr.days || {};
+    dr.days[dayIdx] = dr.days[dayIdx] || { holes: {} };
+    dr.days[dayIdx].holes = holes;
+    return dr;
+  }
+  function dayFinal(t, dr, dayIdx){
+    if (!dr) return false;
+    if (!isMulti(t)) return !!dr.final;
+    return !!(dr.finalDays && dr.finalDays[dayIdx]);
+  }
+  function setDayFinal(t, dr, dayIdx, on){
+    if (!isMulti(t)) { dr.final = !!on; return dr; }
+    dr.finalDays = dr.finalDays || {};
+    if (on) dr.finalDays[dayIdx] = true; else delete dr.finalDays[dayIdx];
+    dr.final = (D.tourDaysOf(t) || []).every((_x, i) => !!dr.finalDays[i]);
+    return dr;
+  }
+  function dayHoleIds(t, dayIdx){
+    const days = D.tourDaysOf(t);
+    if (!days.length) return D.tourHoleIds(t);
+    return days[dayIdx] ? days[dayIdx].holeIds.slice() : [];
+  }
+  function dayParMap(t, dayIdx){
+    const days = D.tourDaysOf(t);
+    const course = days.length ? days[dayIdx].course : +t[3];
+    const pars = D.parsOf(course) || [];
+    const out = {};
+    dayHoleIds(t, dayIdx).forEach(h => { out[h] = +pars[h - 1] || 4; });
+    return out;
+  }
+  /* همهٔ میدان‌های مسابقه (برای سنجش کامل‌بودن کارت) */
+  function allHoleCount(t){
+    if (isMulti(t)) return (D.tourDaysOf(t) || []).reduce((a, d) => a + d.holeIds.length, 0);
+    return (D.tourHoleIds ? D.tourHoleIds(t).length : t[4]) || 18;
+  }
+  /* انصراف یک بازیکن از مسابقه (در ga_results ذخیره می‌شود تا هر دو پنل یکسان ببینند) */
+  function scWithdraw(t, pid, on){
+    const all = D.loadResults();
+    const res = all[t[0]] || { participants: [], top: {} };
+    const w = Object.assign({}, (res.withdrawn && typeof res.withdrawn === 'object') ? res.withdrawn : {});
+    if (on){
+      w[String(pid)] = { at: new Date().toISOString().slice(0, 10), note: '' };
+      if (typeof pid === 'number'){
+        res.participants = Array.isArray(res.participants) ? res.participants : [];
+        if (res.participants.indexOf(pid) < 0) res.participants.push(pid);
+      } else {
+        const nm = String(pid).slice(5);
+        res.free = Array.isArray(res.free) ? res.free : [];
+        if (res.free.indexOf(nm) < 0) res.free.push(nm);
+      }
+    } else delete w[String(pid)];
+    res.withdrawn = w;
+    all[t[0]] = res;
+    D.saveResults(all);
+    /* اگر نتایج این مسابقه قبلاً ساخته شده (پایان‌یافته یا همگام‌شده)، با انصراف بازمحاسبه می‌شود */
+    if (res.endedAt || Object.keys(res.top || {}).length) syncResultsFromCards(t);
+    return true;
+  }
+
+  /* ثبت نهایی یک کارت پیش‌نویس: رفتن به ga_scorecards (ضربه+جریمه)
+     چندروزه: برای هر روز یک کارت جدا با کلید day نوشته می‌شود. */
+  function scFinalize(t, pid, dayIdx){
+    const multi = isMulti(t);
     const dr = (scDraftTour(t[0]) || {})[pid];
-    if (!dr || !Object.keys(dr.holes || {}).length) return false;
-    const strokes = {};
-    Object.entries(dr.holes).forEach(([h, e]) => { strokes[h] = e.s + (e.pen || 0); });
-    const lst = extraCards();
-    const i = lst.findIndex(c => c.tour === t[0] && c.pid === pid);
-    const card = { tour: t[0], pid, strokes };
-    if (i >= 0) lst[i] = card; else lst.push(card);
-    saveCards(lst);
-    const d = scDraftLoad(); if (d[t[0]] && d[t[0]][pid]){ d[t[0]][pid].final = true; }
+    if (!dr) return false;
+    const dayList = multi ? (D.tourDaysOf(t) || []).map((_d, i) => i) : [0];
+    const days = (dayIdx == null) ? dayList : [dayIdx];
+    let wrote = false;
+    days.forEach(di => {
+      const holes = dayHolesOf(t, dr, di);
+      if (!Object.keys(holes).length) return;
+      const strokes = {};
+      Object.entries(holes).forEach(([h, e]) => { strokes[h] = e.s + (e.pen || 0); });
+      const lst = extraCards();
+      const i = lst.findIndex(c => c.tour === t[0] && c.pid === pid && (multi ? (+c.day || 0) === di : true));
+      const card = multi ? { tour: t[0], pid, day: di, strokes } : { tour: t[0], pid, strokes };
+      if (i >= 0) lst[i] = Object.assign({}, lst[i], card); else lst.push(card);
+      saveCards(lst);
+      wrote = true;
+    });
+    if (!wrote) return false;
+    const d = scDraftLoad();
+    if (d[t[0]] && d[t[0]][pid]){
+      if (multi && dayIdx != null) setDayFinal(t, d[t[0]][pid], dayIdx, true);
+      else {
+        if (multi) dayList.forEach(di => { if (Object.keys(dayHolesOf(t, d[t[0]][pid], di)).length) setDayFinal(t, d[t[0]][pid], di, true); });
+        else d[t[0]][pid].final = true;
+      }
+      if (!multi) d[t[0]][pid].final = true;
+    }
     scDraftSave(d);
     return true;
   }
   /* همگام‌سازی ga_results با کارت‌های نهایی (بعد از جریمه/حذف/ثبت نهایی) */
   function syncResultsFromCards(t){
     const r = D.loadResults();
-    if (!r[t[0]]) return;
-    const pars2 = (D.parsOf(t[3]) || []);
-    const list = extraCards().filter(c => c.tour === t[0]).map(c => {
-      const hs = Object.keys(c.strokes || {});
-      const tot = hs.reduce((a, h) => a + (c.strokes[h] | 0), 0);
-      const par = hs.reduce((a, h) => a + (pars2[+h - 1] || 0), 0);
-      return { pid: c.pid, diff: tot - par, total: tot };
-    }).sort((a, b) => a.diff - b.diff || a.total - b.total);
-    r[t[0]].participants = list.map(x => x.pid).filter(p => typeof p === 'number'); /* آزادها در free[] */
+    /* مسابقهٔ در جریان ممکن است هنوز رکورد نتیجه نداشته باشد؛ ساختِ حداقلی، هیچ داده‌ای را پاک نمی‌کند */
+    if (!r[t[0]]) r[t[0]] = { participants: [], top: {} };
+    const cards = extraCards().filter(c => c.tour === t[0]);
+    const freeList = (r[t[0]].free || []).slice();
+    const withdrawn = (r[t[0]].withdrawn && typeof r[t[0]].withdrawn === 'object') ? r[t[0]].withdrawn : {};
+    let list;
+    if (isMulti(t)){
+      /* MULTIDAY_V1: رتبه‌بندی چندروزه با «مجموع ضربهٔ همهٔ روزها» و حذف انصرافی‌ها */
+      const rk = D.rankTournament(t, cards, { free: freeList, withdrawn, nameOf: pid => D.nameOf ? D.nameOf(pid) : String(pid) });
+      list = rk.total.filter(x => x.nH > 0).map(x => ({ pid: x.pid, total: x.total, diff: x.diff, nH: x.nH }));
+    } else {
+      const pars2 = (D.parsOf(t[3]) || []);
+      list = cards.map(c => {
+        const hs = Object.keys(c.strokes || {});
+        const tot = hs.reduce((a, h) => a + (c.strokes[h] | 0), 0);
+        const par = hs.reduce((a, h) => a + (pars2[+h - 1] || 0), 0);
+        return { pid: c.pid, diff: tot - par, total: tot };
+      });
+      list = list.filter(x => !withdrawn[String(x.pid)]).sort((a, b) => a.diff - b.diff || a.total - b.total);
+    }
+    const ranked = list.filter(x => !withdrawn[String(x.pid)]);
+    r[t[0]].participants = ranked.map(x => x.pid).filter(p => typeof p === 'number')
+      .concat(Object.keys(withdrawn).filter(k => !k.startsWith('free:') && Number.isFinite(+k)).map(Number)
+        .filter(p => ranked.every(x => x.pid !== p)));
     r[t[0]].top = {};
-    list.slice(0,3).forEach((x,i) => { r[t[0]].top[String(i+1)] = x.pid; });
-    if (+t[2] === 1) [4,5].forEach(place => {
-      const x=list[place-1]; if(!x) return;
-      const same=y => y && y.diff === x.diff && y.total === x.total;
+    ranked.slice(0, 3).forEach((x, i) => { r[t[0]].top[String(i + 1)] = x.pid; });
+    if (+t[2] === 1) [4, 5].forEach(place => {
+      const x = ranked[place - 1]; if (!x) return;
+      const same = y => y && y.diff === x.diff && y.total === x.total;
       // مقام چهارم/پنجمِ مساوی بدون تعیین نتیجهٔ رسمی حدس زده نمی‌شود.
-      r[t[0]].top[place] = same(list[place-2]) || same(list[place]) ? null : x.pid;
+      r[t[0]].top[place] = same(ranked[place - 2]) || same(ranked[place]) ? null : x.pid;
     });
     D.saveResults(r);
+  }
+  /* چندروزه هرگز قبل از پایان آخرین روز بسته نمی‌شود (خواستهٔ کاربر) */
+  function lastDayISO(t){
+    const days = D.tourDaysOf(t);
+    if (!days.length) return String(t[6] || t[5] || '').slice(0, 10);
+    return days.reduce((a, d) => (d.d > a ? d.d : a), '');
+  }
+  function tourTimeOpen(t){
+    if (!isMulti(t)) return false;
+    const last = lastDayISO(t);
+    if (!last) return true;
+    const today = new Date().toISOString().slice(0, 10);
+    return today < last;    /* تا وقتی روز آخر نرسیده، باز است */
   }
   /* پایان خودکار مسابقه: وقتی همهٔ کارت‌های شروع‌شده «ثبت نهایی کارت» خوردند، مسابقه به «نتایج ثبت‌شده» می‌رود و از «نتایج مسابقات» ناپدید می‌شود */
   function scAutoFinalize(t){
     const curr = D.loadResults();
     if (curr[t[0]] && curr[t[0]].endedAt) return false; /* قبلاً پایان یافته */
+    if (tourTimeOpen(t)) return false;                   /* چندروزه: تا آخرین روز باز است */
     const dr = scDraftTour(t[0]);
-    const started = Object.entries(dr).filter(([k, d]) => k !== '__meta' && d && Object.keys(d.holes || {}).length > 0);
+    const started = Object.entries(dr).filter(([k, d]) => k !== '__meta' && d && allHoleCountOf(t, d) > 0);
     if (!started.length) return false; /* هنوز کارتی شروع نشده */
-    if (started.some(([, d]) => !d.final)) return false; /* هنوز کارتی نهایی نشده */
+    if (started.some(([, d]) => !allDaysFinal(t, d))) return false; /* هنوز همهٔ روزهای کارتی نهایی نشده */
     if (!extraCards().some(c => c.tour === t[0])) return false;
     const ok = finalizeTournament(t);
     if (ok) APP.toast(`🏁 مسابقه «${t[1]}» پایان یافت — نتیجه به «نتایج ثبت‌شده» منتقل شد ✔`, 'green');
     return ok;
   }
+  function allHoleCountOf(t, dr){
+    if (!isMulti(t)) return Object.keys(dr.holes || {}).length;
+    let n = 0;
+    Object.keys(dr.days || {}).forEach(k => { n += Object.keys((dr.days[k] || {}).holes || {}).length; });
+    return n;
+  }
+  function allDaysFinal(t, dr){
+    if (!isMulti(t)) return !!dr.final;
+    const days = D.tourDaysOf(t) || [];
+    return days.every((_d, i) => {
+      const has = Object.keys(dayHolesOf(t, dr, i)).length > 0;
+      return !has || dayFinal(t, dr, i);
+    });
+  }
   /* 🏁 ثبت نهایی مسابقه: کارت‌های آماده نهایی می‌شوند، نتیجه به «نتایج ثبت‌شده» می‌رود و امتیازها بر اساس جوایز طراحی‌شده محاسبه می‌گردند */
   function finalizeTournament(t){
     Object.entries(scDraftTour(t[0])).forEach(([pid, d]) => {
-      if (!d.final && Object.keys(d.holes || {}).length >= ((D.tourHoleIds ? D.tourHoleIds(t).length : t[4]) || 18)) scFinalize(t, pid.startsWith('free:') ? pid : +pid);
+      if (pid === '__meta') return;
+      const key = pid.startsWith('free:') ? pid : +pid;
+      if (!isMulti(t)){
+        if (!d.final && Object.keys(d.holes || {}).length >= allHoleCount(t)) scFinalize(t, key);
+      } else {
+        (D.tourDaysOf(t) || []).forEach((_x, di) => {
+          const holes = dayHolesOf(t, d, di);
+          const need = dayHoleIds(t, di).length;
+          if (!dayFinal(t, d, di) && Object.keys(holes).length >= need) scFinalize(t, key, di);
+        });
+      }
     });
     if (!extraCards().some(c => c.tour === t[0])){ APP.toast('هنوز هیچ کارت نهایی برای این مسابقه نیست', 'red'); return false; }
     const metaS = ((scDraftLoad()[t[0]] || {}).__meta) || {};
@@ -3759,20 +4091,31 @@
     APP.toast(`🏁 «${esc(t[1])}» ثبت نهایی شد — نتایج و امتیازها در بخش «نتایج ثبت‌شده» آمد ✓`, 'green');
     return true;
   }
-  /* ⚠️ جریمهٔ بعد از ثبت: روی آخرین میدانِ کارت اعمال و نتایج به‌روز می‌شود */
+  /* ⚠️ جریمهٔ بعد از ثبت: روی آخرین میدانِ کارت اعمال و نتایج به‌روز می‌شود
+     چندروزه: روی آخرین میدانِ آخرین روزی که کارت دارد. */
   function scPenalty(t, pid, n){
     const d = scDraftLoad();
     const dr = d[t[0]] && d[t[0]][pid];
     if (!dr) return false;
-    const hs = Object.keys(dr.holes).map(Number).sort((a, b) => b - a);
+    let targetDay = 0, hs = [];
+    if (isMulti(t)){
+      const days = D.tourDaysOf(t) || [];
+      for (let i = days.length - 1; i >= 0; i--){
+        const hh = Object.keys(dayHolesOf(t, dr, i)).map(Number);
+        if (hh.length){ targetDay = i; hs = hh.sort((a, b) => b - a); break; }
+      }
+    } else hs = Object.keys(dr.holes || {}).map(Number).sort((a, b) => b - a);
     if (!hs.length) return false;
-    dr.holes[hs[0]].pen = (dr.holes[hs[0]].pen || 0) + n;
+    const holes = dayHolesOf(t, dr, targetDay);
+    holes[hs[0]] = holes[hs[0]] || { s: 0, pen: 0 };
+    holes[hs[0]].pen = (holes[hs[0]].pen || 0) + n;
+    setDayHoles(t, dr, targetDay, holes);
     scDraftSave(d);
     const lst = extraCards();
-    const i = lst.findIndex(c => c.tour === t[0] && c.pid === pid);
+    const i = lst.findIndex(c => c.tour === t[0] && c.pid === pid && (isMulti(t) ? (+c.day || 0) === targetDay : true));
     if (i >= 0){
       const st = {};
-      Object.entries(dr.holes).forEach(([h, e]) => { st[h] = e.s + (e.pen || 0); });
+      Object.entries(holes).forEach(([h, e]) => { st[h] = e.s + (e.pen || 0); });
       lst[i].strokes = st; saveCards(lst);
     }
     syncResultsFromCards(t);
@@ -3783,6 +4126,8 @@
     saveCards(extraCards().filter(c => !(c.tour === t[0] && c.pid === pid)));
     const d = scDraftLoad();
     if (d[t[0]]){ delete d[t[0]][pid]; scDraftSave(d); }
+    const r = D.loadResults();
+    if (r[t[0]] && r[t[0]].withdrawn){ delete r[t[0]].withdrawn[String(pid)]; D.saveResults(r); }
     syncResultsFromCards(t);
   }
   /* ── موتور PDF (الگوی smartplay: CDN تنبل + html2canvas + jsPDF، دانلود مستقیم) ── */
@@ -4163,11 +4508,69 @@
     try { build(); } catch (e) { finish(); if (window.APP && APP.toast) APP.toast('ساخت عکس خطا داد: ' + (e && e.message ? e.message : e), 'red'); }
   }
 
+  /* ═══ MULTIDAY_V1 — خروجی تصویری یک روز (استوری/PNG) ══════════════════════ */
+  function dayStoryPng(t, dt, rows, wdRows, btn){
+    const W = 1080, H = 1350;
+    const cvs = document.createElement('canvas'); cvs.width = W; cvs.height = H;
+    const c = cvs.getContext('2d');
+    if (btn) btn.disabled = true;
+    const finish = () => { if (btn) btn.disabled = false; };
+    const fa = D.fa;
+    const GOLD = '#d4af37', GL = '#f3d779', FG = '#eef3f8', MUT = '#8b96a4';
+    const rrect = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); };
+    const txt = (s2, x, y, w, size, col, align = 'center') => { c.fillStyle = col; c.font = w + ' ' + size + 'px Tahoma,Arial,sans-serif'; c.textAlign = align; c.direction = 'rtl'; c.fillText(s2, x, y); };
+    const save = () => cvs.toBlob(b => {
+      const url = URL.createObjectURL(b);
+      const fname = 'خروجی-' + String(t[1]).replace(/\s+/g, '-') + '-' + String(dt.label).replace(/\s+/g, '-') + '.png';
+      let pr = document.getElementById('day-preview');
+      if (!pr){ pr = document.createElement('div'); pr.id = 'day-preview'; document.body.appendChild(pr); }
+      pr.style.cssText = 'position:fixed;inset:0;z-index:9600;background:rgba(3,7,12,.92);display:flex;align-items:center;justify-content:center;padding:14px';
+      pr.innerHTML = '<div style="text-align:center;max-width:420px;width:100%">'
+        + '<img src="' + url + '" style="width:100%;max-height:72vh;object-fit:contain;border-radius:18px;border:2px solid rgba(212,175,55,.55)">'
+        + '<div style="color:#cdd7e1;font-size:12px;line-height:2;margin:12px 4px">📥 خروجی «' + esc(dt.label) + '» آماده شد — این خروجی میان‌مسابقه‌ای است و مسابقه بسته نمی‌شود.</div>'
+        + '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">'
+        + '<a href="' + url + '" download="' + fname + '" style="background:linear-gradient(135deg,#d4af37,#b08a28);color:#1a1407;font-weight:900;text-decoration:none;padding:10px 22px;border-radius:12px;display:inline-block;font-size:13px">⬇ دانلود عکس</a>'
+        + '<button class="btn sm ghost" id="dpv-x">بستن</button></div></div>';
+      document.getElementById('dpv-x').onclick = () => { pr.style.display = 'none'; };
+      const a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+      finish();
+    }, 'image/png');
+
+    /* پس‌زمینه */
+    const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0b0f14'); g.addColorStop(1, '#101a26');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(212,175,55,.35)'; c.lineWidth = 4; rrect(24, 24, W-48, H-48, 26); c.stroke();
+    txt('⛳ خروجی روز', W/2, 108, 700, 34, MUT);
+    txt(t[1], W/2, 168, 900, 46, GL);
+    txt(dt.label + ' • ' + (D.COURSE_NAME[dt.course] || ''), W/2, 214, 500, 28, FG);
+    txt(fa(dt.holeIds.length) + ' میدان • مجموع پار ' + fa(dt.par), W/2, 256, 500, 24, MUT);
+    const hy = 320;
+    txt('رتبه', 900, hy, 700, 22, MUT); txt('بازیکن', 520, hy, 700, 22, MUT);
+    txt('ضربه', 220, hy, 700, 22, MUT); txt('±', 90, hy, 700, 22, MUT);
+    c.strokeStyle = 'rgba(212,175,55,.35)'; c.beginPath(); c.moveTo(70, hy + 16); c.lineTo(W - 70, hy + 16); c.stroke();
+    let yy = hy + 66;
+    rows.slice(0, 12).forEach(r => {
+      txt(r.rank <= 3 ? ['🥇','🥈','🥉'][r.rank-1] : fa(r.rank), 900, yy, 700, 30, r.rank <= 3 ? GL : FG);
+      txt(r.name, 520, yy, r.rank <= 3 ? 800 : 600, 30, FG);
+      txt(fa(r.total), 220, yy, 800, 30, GL);
+      txt(r.diff === 0 ? 'E' : (r.diff > 0 ? '+' : '−') + fa(Math.abs(r.diff)), 90, yy, 700, 26, r.diff < 0 ? '#7ee8b8' : r.diff > 0 ? '#ffb0b0' : MUT);
+      yy += 62;
+    });
+    if (wdRows.length){
+      yy += 18;
+      txt('انصراف: ' + wdRows.map(r => r.name).join('، '), W/2, yy, 500, 24, '#ffb0b0');
+    }
+    txt('گزارش میان‌مسابقه‌ای — مسابقه همچنان باز است', W/2, H - 62, 500, 22, MUT);
+    save();
+  }
+
   /* ── گزارش پایانی مسابقه: سکو + رتبه‌بندی بر اساس کمترین ضربه (نسبت به مجموع پار) ── */
   function tourReport(t, onChange){
-    const holeIds = (D.tourHoleIds ? D.tourHoleIds(t) : Array.from({length: t[4]||18}, (_,i)=>i+1));
+    const daysDef = D.tourDaysOf(t);
+    const multi = !!(D.isMultiDay && D.isMultiDay(t));
+    const holeIds = multi ? (D.tourAllHoleIds ? D.tourAllHoleIds(t) : D.tourHoleIds(t)) : (D.tourHoleIds ? D.tourHoleIds(t) : Array.from({length: t[4]||18}, (_,i)=>i+1));
     const pars = (D.parsOf(t[3]) || []);
-    const tourPar = holeIds.reduce((a, h) => a + (pars[h-1] || 0), 0);
+    const tourPar = multi ? D.tourParTotal(t) : holeIds.reduce((a, h) => a + (pars[h-1] || 0), 0);
     const pr = D.prizesOf(t); /* امتیازهای طراحی‌شدهٔ مسابقه: اول/دوم/سوم/شرکت */
     const ptsOfRank = k => k === 1 ? pr[0] : k === 2 ? pr[1] : k === 3 ? pr[2] : pr[3];
     const nameOf = pid => {
@@ -4175,15 +4578,22 @@
       if (s.startsWith('free:')) return s.slice(5);
       const pl = gstate().S.players.find(p => p[0] === pid); return pl ? pl[1] : ('بازیکن ' + D.fa(pid));
     };
-    const rows = () => extraCards().filter(c => c.tour === t[0]).map(c => {
-      const holes = Object.keys(c.strokes || {});
-      const total = holes.reduce((a, h) => a + (c.strokes[h] | 0), 0);
-      const par = holes.reduce((a, h) => a + (pars[+h - 1] || 0), 0);
-      return { pid: c.pid, name: nameOf(c.pid), total, par, diff: total - par, nH: holes.length, free: String(c.pid).startsWith('free:') };
-    }).sort((a, b) => a.diff - b.diff || a.total - b.total)
-      .map((r, i, arr) => { r.rank = (i > 0 && arr[i-1].diff === r.diff && arr[i-1].total === r.total) ? arr[i-1].rank : i + 1; r.pts = ptsOfRank(r.rank); return r; });
+    /* MULTIDAY_V1 + انصراف: رتبه‌بندی از موتور مشترک data.js می‌آید تا پنل و پنل مدیریت یکسان ببینند */
+    const analysis = () => {
+      const rr = D.loadResults()[t[0]] || {};
+      return D.rankTournament(t, extraCards(), {
+        free: rr.free || [], withdrawn: (rr.withdrawn && typeof rr.withdrawn === 'object') ? rr.withdrawn : {}, nameOf,
+      });
+    };
+    const rows = () => analysis().total.map(r => Object.assign({}, r, { pts: ptsOfRank(r.rank) }));
+    const dayRows = () => analysis().dayTables;
+    const withdrawnRows = () => analysis().withdrawn;
     const pending = () => Object.entries(scDraftTour(t[0]))
-      .filter(([, d]) => !d.final && Object.keys(d.holes || {}).length >= holeIds.length)
+      .filter(([k, d]) => {
+        if (k === '__meta' || !d) return false;
+        if (multi) return daysDef.some((_x, i) => !dayFinal(t, d, i) && Object.keys(dayHolesOf(t, d, i)).length >= dayHoleIds(t, i).length);
+        return !d.final && Object.keys(d.holes || {}).length >= holeIds.length;
+      })
       .map(([pid]) => pid.startsWith('free:') ? pid : +pid);
     const diffChip = d => d === 0
       ? '<span class="chip dim" style="font-weight:800">E</span>'
@@ -4195,6 +4605,9 @@
 
     function render(){
       const list = rows(), pend = pending();
+      const ana = analysis();
+      const dTabs = ana.dayTables;
+      const wRows = ana.withdrawn;
       const medals = ['🥇','🥈','🥉'];
       const freeList = ((D.loadResults()[t[0]] || {}).free) || [];
       if (!list.length && !pend.length && !freeList.length){
@@ -4230,8 +4643,26 @@
             </div>`;
           }).join('')}
         </div>` : ''}
+        ${multi ? `<div class="form-section" style="margin-top:16px">📆 خروجی روز‌به‌روز</div>
+        ${dTabs.map(dt => `<div class="glass" style="margin-bottom:9px;padding:10px 12px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+            <b style="font-size:12.5px">${esc(dt.label)}</b>
+            <span style="font-size:10.5px;color:var(--muted)">${D.fa((D.jalaliInfo(new Date(D.dateFrom(dt.date)))).dd)} ${(D.jalaliInfo(new Date(D.dateFrom(dt.date)))).monthFa} • ${esc(D.COURSE_NAME[dt.course] || '—')} • ${D.fa(dt.holeIds.length)} میدان • پار ${D.fa(dt.par)}</span>
+            ${dt.complete ? '<span class="chip green" style="font-size:9.5px">✔ کامل</span>' : '<span class="chip dim" style="font-size:9.5px">در جریان</span>'}
+            <button type="button" class="btn sm ghost" data-dayout="${dt.idx}" style="font-size:9.5px;padding:3px 9px;margin-inline-start:auto" title="خروجی این روز (PNG)">⬇ خروجی این روز</button>
+          </div>
+          ${dt.rows.filter(r => !r.withdrawn).length ? `<table class="tbl" style="width:100%;font-size:11.5px">
+            <thead><tr><th style="width:40px">#</th><th>بازیکن</th><th>ضربه</th><th>پار</th><th>±</th></tr></thead>
+            <tbody>${dt.rows.filter(r => !r.withdrawn).slice(0, 12).map(r => `<tr>
+              <td class="num">${medals[r.rank - 1] || D.fa(r.rank)}</td>
+              <td>${esc(r.name)}</td>
+              <td class="num" style="font-weight:800">${D.fa(r.total)}</td>
+              <td class="num" style="color:var(--muted)">${D.fa(r.par)}</td>
+              <td style="text-align:center">${diffChip(r.diff)}</td>
+            </tr>`).join('')}</tbody></table>` : '<div style="font-size:11px;color:var(--muted)">هنوز ضربه‌ای برای این روز ثبت نشده است.</div>'}
+        </div>`).join('')}` : ''}
         <div class="table-wrap tr-table"><table class="tbl" style="width:100%;margin-top:14px">
-          <thead><tr><th style="width:54px">رتبه</th><th>بازیکن</th><th>میدان</th><th>مجموع ضربه</th><th>مجموع پار</th><th>نسبت به پار</th><th>امتیاز</th><th data-no-pdf style="width:158px">اقدام (بعد ثبت)</th></tr></thead>
+          <thead><tr><th style="width:54px">رتبه</th><th>بازیکن</th><th>میدان</th><th>${multi ? 'مجموع کل' : 'مجموع ضربه'}</th><th>${multi ? 'پار کل' : 'مجموع پار'}</th><th>نسبت به پار</th><th>امتیاز</th><th data-no-pdf style="width:158px">اقدام (بعد ثبت)</th></tr></thead>
           <tbody>
           ${list.map((r, i) => `<tr${i === 0 ? ' style="background:rgba(212,175,55,.06)"' : ''}>
             <td style="text-align:center;font-weight:800">${medals[r.rank - 1] || D.fa(r.rank)}</td>
@@ -4243,8 +4674,19 @@
             <td style="text-align:center"><span class="chip ${r.rank <= 3 ? 'gold' : ''}" style="font-weight:800">${D.fa(r.pts)} امتیاز</span></td>
             <td data-no-pdf style="text-align:center;white-space:nowrap">
               <button class="btn sm ghost" data-pen="${r.pid}" title="افزودن ضربه جریمه بعد از ثبت" style="font-size:10px;padding:4px 8px">⚠️ +جریمه</button>
+              <button class="btn sm ghost" data-wd-set="${r.pid}" title="ثبت انصراف ${esc(r.name)}" style="font-size:10px;padding:4px 8px;color:#ffb0b0">✋ انصراف</button>
               <button class="btn sm danger" data-rem="${r.pid}" title="حذف ${esc(r.name)} از این مسابقه" style="font-size:10px;padding:4px 7px">🗑</button>
             </td>
+          </tr>`).join('')}
+          ${wRows.map(r => `<tr style="opacity:.6;background:rgba(229,57,53,.05)">
+            <td style="text-align:center"><span class="chip" style="background:rgba(229,57,53,.14);border:1px solid rgba(229,57,53,.45);color:#ffb0b0;font-weight:800;font-size:9.5px">انصراف</span></td>
+            <td style="font-weight:700">${esc(r.name)}${r.withdrawAt ? ` <span style="font-size:9.5px;color:var(--muted)">(${D.fa(r.withdrawAt.slice(0, 10))})</span>` : ''}</td>
+            <td class="num" style="text-align:center;color:var(--muted)">${r.nH ? D.fa(r.nH) : '—'}</td>
+            <td class="num" style="text-align:center;color:var(--muted)">${r.nH ? D.fa(r.total) : '—'}</td>
+            <td class="num" style="text-align:center;color:var(--muted)">${r.nH ? D.fa(r.par) : '—'}</td>
+            <td style="text-align:center;color:var(--muted)">—</td>
+            <td style="text-align:center;color:var(--muted)">—</td>
+            <td data-no-pdf style="text-align:center"><button class="btn sm ghost" data-wd="${r.pid}" style="font-size:10px;padding:4px 8px" title="بازگرداندن به رتبه‌بندی">↩ بازگشت</button></td>
           </tr>`).join('')}
           ${freeList.filter(n => !list.some(r => String(r.pid) === 'free:' + n)).map(n => `<tr style="opacity:.85">
             <td style="text-align:center;color:var(--muted)">🆓</td>
@@ -4290,6 +4732,31 @@
           render();
         }
       }));
+      $$('#tour-report [data-wd]').forEach(b => b.addEventListener('click', () => {
+        const raw = b.dataset.wd;
+        const pid = raw.startsWith('free:') ? raw : +raw;
+        confirmPop({ title:'انصراف بازیکن از مسابقه', itemName: nameOf(pid), body:'از رتبه‌بندی و امتیاز فصل خارج می‌شود؛ کارت‌های ثبت‌شده‌اش به‌عنوان سابقه می‌ماند. هر لحظه می‌توانید برگردانید.', danger:false, confirmLabel:'بله، انصراف بده', onYes: () => {
+          scWithdraw(t, pid, true);
+          APP.reloadData();
+          APP.toast(`✋ «${nameOf(pid)}» انصراف داد — از رتبه‌بندی خارج شد`, 'orange');
+          if (onChange) onChange();
+          render();
+        } });
+      }));
+      $$('#tour-report [data-wd-set]').forEach(b => b.addEventListener('click', () => {
+        const raw = b.dataset.wdSet;
+        const pid = raw.startsWith('free:') ? raw : +raw;
+        confirmPop({ title:'ثبت انصراف', itemName: nameOf(pid), body:'این بازیکن در جدول با برچسب «انصراف» می‌آید و از رتبه‌بندی و امتیاز فصل خارج می‌شود.', danger:false, confirmLabel:'بله، انصراف ثبت شود', onYes: () => {
+          scWithdraw(t, pid, true);
+          APP.reloadData();
+          APP.toast(`✋ «${nameOf(pid)}» انصراف داد`, 'orange');
+          if (onChange) onChange();
+          render();
+        } });
+      }));
+      $$('#tour-report [data-dayout]').forEach(b => b.addEventListener('click', () => {
+        dayOutput(t, +b.dataset.dayout, b);
+      }));
       $$('#tour-report [data-rem]').forEach(b => b.addEventListener('click', () => {
         const pid = b.dataset.rem.startsWith('free:') ? b.dataset.rem : +b.dataset.rem;
         confirmPop({ title:'حذف شرکت‌کننده از مسابقه', itemName: nameOf(pid), body:'کارت او پاک و رتبه‌ها و امتیازها به‌روز می‌شوند.', confirmLabel:'بله، حذف شود', onYes: () => {
@@ -4312,13 +4779,25 @@
         mgPdfA4({
           kind: 'گزارش مسابقه',
           title: '🏁 گزارش پایانی مسابقهٔ «' + esc(t[1]) + '»',
-          sub: esc(D.COURSE_NAME[t[3]] || '') + ' • ' + holeIds.map(h => holeName(h)).join('، ') + ' • مجموع پار ' + D.fa(tourPar),
+          sub: multi
+            ? D.fa(daysDef.length) + ' روز • ' + esc(daysDef.map(d => D.fa((D.jalaliInfo(new Date(D.dateFrom(d.d)))).dd) + ' ' + (D.jalaliInfo(new Date(D.dateFrom(d.d)))).monthFa).join(' / ')) + ' • مجموع پار کل ' + D.fa(tourPar)
+            : esc(D.COURSE_NAME[t[3]] || '') + ' • ' + holeIds.map(h => holeName(h)).join('، ') + ' • مجموع پار ' + D.fa(tourPar),
           meta: ['📅 ' + dateF, '🏆 اول ' + D.fa(pr[0]) + ' امتیاز', '🥈 دوم ' + D.fa(pr[1]), '🥉 سوم ' + D.fa(pr[2]), '🎟 شرکت ' + D.fa(pr[3])],
           kpis: podium,
-          sections: [{
-            h: 'جدول نهایی رتبه‌بندی',
+          sections: (multi ? ana.dayTables.filter(d => d.rows.length).map(dt => ({
+            h: 'خروجی ' + dt.label + (dt.complete ? ' ✔' : ' (در جریان)'),
+            sub: esc(D.COURSE_NAME[dt.course] || '') + ' • ' + D.fa(dt.holeIds.length) + ' میدان • مجموع پار ' + D.fa(dt.par),
+            table: { head: ['رتبه', 'بازیکن', 'ضربه', 'پار', 'نسبت به پار'],
+              rows: dt.rows.map(r => [
+                r.withdrawn ? '<b>انصراف</b>' : (r.rank <= 3 ? '<b>' + medals[r.rank - 1] + '</b>' : '<b>' + D.fa(r.rank) + '</b>'),
+                '<b>' + esc(r.name) + '</b>' + (r.free ? ' <span style="font-size:8px;color:#8a97a6">(آزاد)</span>' : ''),
+                r.withdrawn ? '—' : D.fa(r.total), r.withdrawn ? '—' : D.fa(r.par),
+                r.withdrawn ? '—' : (r.diff === 0 ? 'E' : r.diff > 0 ? '+' + D.fa(r.diff) : '−' + D.fa(-r.diff))
+              ]) }
+          })) : []).concat([{
+            h: multi ? 'جدول مجموع کل (همهٔ روزها)' : 'جدول نهایی رتبه‌بندی',
             sub: 'بر مبنای مجموع ضربه نسبت به پار',
-            table: { head: ['رتبه', 'بازیکن', 'حفره', 'مجموع ضربه', 'مجموع پار', 'نسبت به پار', 'امتیاز'],
+            table: { head: ['رتبه', 'بازیکن', 'حفره', multi ? 'مجموع کل' : 'مجموع ضربه', 'مجموع پار', 'نسبت به پار', 'امتیاز'],
               rows: list.map(r => [
                 r.rank <= 3 ? '<b style="font-size:12px">' + medals[r.rank - 1] + '</b>' : '<b>' + D.fa(r.rank) + '</b>',
                 '<b>' + esc(r.name) + '</b>' + (r.free ? ' <span style="font-size:8px;color:#8a97a6">(آزاد)</span>' : ''),
@@ -4326,7 +4805,7 @@
                 r.diff === 0 ? 'E' : r.diff > 0 ? '+' + D.fa(r.diff) : '<span style="color:#7fd6b7;font-weight:800">−' + D.fa(-r.diff) + '</span>',
                 '<b style="color:#f3d779">' + D.fa(r.pts) + '</b>'
               ]) }
-          }],
+          }]),
           fileName: `گزارش-مسابقه-${String(t[1]).replace(/\s+/g, '-')}.pdf`,
           btn: pb
         }).catch(() => {});
@@ -4355,13 +4834,26 @@
       w.style.cssText = 'position:fixed;inset:0;z-index:9000;display:none;flex-direction:column;background:linear-gradient(160deg,#0a0f16,#0d1420);overflow:hidden';
       document.body.appendChild(w);
     }
-    const holeIds = (D.tourHoleIds ? D.tourHoleIds(t) : Array.from({length: t[4]||18}, (_,i)=>i+1));
-    const parsAll = D.parsOf(t[3]) || [];
-    const pars = holeIds.map(h => parsAll[h-1] || 4);
-    const nHoles = holeIds.length;
+    /* MULTIDAY_V1 — انتخاب روز در ویزارد */
+    const daysDef = D.tourDaysOf(t);
+    const multi = !!(D.isMultiDay && D.isMultiDay(t));
+    let dayIdx = 0;
+    const dayCourses = () => daysDef.length ? daysDef[dayIdx].course : +t[3];
+    const holeIdsOfDay = () => daysDef.length ? daysDef[dayIdx].holeIds.slice() : (D.tourHoleIds ? D.tourHoleIds(t) : Array.from({length: t[4]||18}, (_,i)=>i+1));
+    const parsAllOfDay = () => D.parsOf(dayCourses()) || [];
+    let holeIds = holeIdsOfDay();
+    let parsAll = parsAllOfDay();
+    let pars = holeIds.map(h => parsAll[h-1] || 4);
+    let nHoles = holeIds.length;
     const res = (D.loadResults() || {})[t[0]];
-    let state = { step: 1, pid: null, hole: null };
+    let state = { step: 1, pid: null, hole: null, day: 0 };
     const curU = APP.currentUser();
+    function useDay(di){
+      dayIdx = Math.max(0, Math.min((daysDef.length || 1) - 1, di));
+      state.day = dayIdx;
+      holeIds = holeIdsOfDay(); parsAll = parsAllOfDay();
+      pars = holeIds.map(h => parsAll[h-1] || 4); nHoles = holeIds.length;
+    }
 
     const playersOf = () => {
       const base = (res && Array.isArray(res.participants) && res.participants.length)
@@ -4372,10 +4864,30 @@
     };
     function S2players(){ return activePlayersList(); }
 
-    function draftFor(pid){
+    function draftRoot(pid){
       const all = scDraftTour(t[0]);
       if (!all[pid]) all[pid] = { holes: {}, final: false };
       return all[pid];
+    }
+    /* نمای «روز جاری» از پیش‌نویس؛ در تک‌روزه همان آبجکت قبلی است */
+    function draftFor(pid){
+      const root = draftRoot(pid);
+      if (!multi) return root;
+      root.days = root.days || {};
+      root.days[dayIdx] = root.days[dayIdx] || { holes: {} };
+      const d = root.days[dayIdx];
+      /* getter/نویسندهٔ هم‌سطح تا کدهای موجود بدون تغییر کار کنند */
+      return new Proxy(d, {
+        get(tg, k){
+          if (k === 'holes') return tg.holes || (tg.holes = {});
+          if (k === 'final') return !!(root.finalDays && root.finalDays[dayIdx]);
+          return tg[k];
+        },
+        set(tg, k, v){
+          if (k === 'final'){ root.finalDays = root.finalDays || {}; if (v) root.finalDays[dayIdx] = true; else delete root.finalDays[dayIdx]; return true; }
+          tg[k] = v; return true;
+        }
+      });
     }
     function savePid(pid, obj){
       const d = scDraftLoad();
@@ -4383,8 +4895,44 @@
       d[t[0]][pid] = Object.assign(obj, { by: (APP.users && APP.users.label ? APP.users.label(curU) : curU), ts: new Date().toISOString() });
       scDraftSave(d);
     }
+    /* ذخیرهٔ نمای روز جاری روی ریشهٔ پیش‌نویس */
+    function saveDayView(pid){
+      const root = draftRoot(pid);
+      if (multi){
+        root.days = root.days || {};
+        root.days[dayIdx] = root.days[dayIdx] || { holes: {} };
+        root.final = daysDef.every((_x, i) => !!(root.finalDays && root.finalDays[i]));
+      }
+      savePid(pid, root);
+    }
     const holesDone = p => Object.keys(draftFor(p).holes).length;
     const isComplete = p => holesDone(p) >= nHoles;
+    function dayFinished(di){
+      if (!multi) return false;
+      const all = scDraftTour(t[0]) || {};
+      let any = false, allFinal = true;
+      Object.keys(all).forEach(k => {
+        if (k === '__meta') return;
+        const root = all[k];
+        const hh = Object.keys(((root.days || {})[di] || {}).holes || {}).length;
+        if (!hh) return;
+        any = true;
+        if (!(root.finalDays && root.finalDays[di])) allFinal = false;
+      });
+      return any && allFinal;
+    }
+    function daySum(pid, di){
+      const root = draftRoot(pid);
+      const holes = multi ? (((root.days || {})[di] || {}).holes || {}) : (root.holes || {});
+      return Object.keys(holes).reduce((a, h) => a + (holes[h].s | 0) + (holes[h].pen || 0), 0);
+    }
+    function grandSum(pid){
+      const root = draftRoot(pid);
+      if (!multi) return Object.keys(root.holes || {}).reduce((a, h) => a + (root.holes[h].s | 0) + (root.holes[h].pen || 0), 0);
+      let s2 = 0;
+      daysDef.forEach((_d, i) => { s2 += daySum(pid, i); });
+      return s2;
+    }
 
     function headerHtml(){
       const done = playersOf().filter(p => draftFor(p.pid).final).length;
@@ -4392,8 +4940,11 @@
         <button class="btn sm ghost" id="sw-close" title="بستن (پیش‌نویس نگه داشته می‌شود)">✕</button>
         <div style="flex:1 1 140px;min-width:0">
           <div style="font-weight:800;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📋 ویزارد اسکورکارت — ${esc(t[1])}</div>
-          <div style="font-size:10px;color:var(--muted);margin-top:2px">${esc(D.COURSE_NAME[t[3]] || '—')} • ${D.fa(nHoles)} میدان</div>
+          <div style="font-size:10px;color:var(--muted);margin-top:2px">${esc(D.COURSE_NAME[dayCourses()] || '—')} • ${D.fa(nHoles)} میدان${multi ? ` • ${esc(daysDef[dayIdx].label)}` : ''}</div>
         </div>
+        ${multi ? `<select class="sel" id="sw-day" style="max-width:190px;font-size:11.5px" title="روز مسابقه">
+          ${daysDef.map((d2, i) => `<option value="${i}" ${i === dayIdx ? 'selected' : ''}>${esc(d2.label)} — ${D.fa((D.jalaliInfo(new Date(D.dateFrom(d2.d)))).dd)} ${(D.jalaliInfo(new Date(D.dateFrom(d2.d)))).monthFa}${dayFinished(i) ? ' ✔' : ''}</option>`).join('')}
+        </select>` : ''}
         <div style="display:flex;align-items:center;gap:6px">
           <span class="chip ${done ? 'green' : 'gold'}" style="font-size:10.5px">${D.fa(done)} کارت</span>
           <button class="btn sm ghost sw-mini" id="sw-peek" title="جدول اسکورکارت (نمایش)">👁 جدول</button>
@@ -4419,6 +4970,7 @@
             <div style="font-size:10px;color:${n ? 'var(--gold-l)' : 'var(--muted)'};margin-top:5px">
               ${dr.final ? 'ثبت نهایی شد ✔ — برای ویرایش انتخاب کنید' : n ? `پیش‌نویس: ${D.fa(n)} از ${D.fa(nHoles)} میدان` : 'شروع نشده'}
             </div>
+            ${multi ? `<div style="font-size:9.5px;color:var(--muted);margin-top:3px">مجموع کل: <b style="color:var(--gold-l)">${grandSum(p.pid) ? D.fa(grandSum(p.pid)) : '—'}</b></div>` : ''}
             <div class="pbar" style="margin-top:6px;height:4px"><i style="background:${dr.final ? '#1ebb8a' : 'var(--gold)'};width:${Math.round(n / nHoles * 100)}%"></i></div>
           </button>`;
         }).join('')}
@@ -4433,6 +4985,7 @@
           <button class="btn sm ghost" data-swback="1">→ بازیکنان</button>
           <b style="font-size:13.5px">${esc(p ? p.name : '')}</b>
           <span class="chip dim">${D.fa(holesDone(state.pid))}/${D.fa(nHoles)} میدان</span>
+          ${multi ? `<span class="chip gold" style="font-size:10px">${esc(daysDef[dayIdx].label)}</span><span class="chip" style="font-size:10px">این روز: <b>${daySum(state.pid, dayIdx) ? D.fa(daySum(state.pid, dayIdx)) : '—'}</b> · کل: <b>${grandSum(state.pid) ? D.fa(grandSum(state.pid)) : '—'}</b></span>` : ''}
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:7px">
         ${holeIds.map((h,i) => {
@@ -4445,17 +4998,14 @@
         }).join('')}
         </div>
         ${isComplete(state.pid) && !dr.final ? `<div style="margin-top:14px;text-align:left">
-          <button class="btn" id="sw-finalize" style="background:linear-gradient(135deg,#1ebb8a,#15996f);font-weight:800">✅ ثبت نهایی کارت «${esc(p ? p.name : '')}» — مجموع ${D.fa(sumOf(state.pid))}</button>
-          <div style="font-size:10px;color:var(--muted);margin-top:6px">با ثبت نهایی، کارت به اسکورکارت مسابقه می‌رود و برای همه (از جمله اعضا) نمایش داده می‌شود.</div>
+          <button class="btn" id="sw-finalize" style="background:linear-gradient(135deg,#1ebb8a,#15996f);font-weight:800">✅ ثبت نهایی ${multi ? esc(daysDef[dayIdx].label) : 'کارت'} «${esc(p ? p.name : '')}» — ${multi ? 'مجموع کل' : 'مجموع'} ${D.fa(sumOf(state.pid))}</button>
+          <div style="font-size:10px;color:var(--muted);margin-top:6px">با ثبت نهایی، ${multi ? 'کارت همین روز' : 'کارت'} به اسکورکارت مسابقه می‌رود و برای همه (از جمله اعضا) نمایش داده می‌شود.${multi ? ' روزهای دیگر را از انتخابگر بالای صفحه عوض کنید.' : ''}</div>
         </div>` : ''}
         ${dr.final ? `<div style="margin-top:14px" class="chip green">این کارت ثبت نهایی شده — برای اصلاح، هر حفره را باز و دوباره ثبت کن (به‌روزرسانی می‌شود)</div>` : ''}
       </div>`;
     }
 
-    function sumOf(pid){
-      const dr = draftFor(pid);
-      return Object.values(dr.holes).reduce((a, e) => a + e.s + (e.pen || 0), 0);
-    }
+    function sumOf(pid){ return multi ? grandSum(pid) : daySum(pid, 0); }
 
     function stepHole(){
       const p = playersOf().find(x => x.pid === state.pid);
@@ -4468,7 +5018,7 @@
             <button class="btn sm ghost" data-swback="2">→ میدان‌ها</button>
             <div style="flex:1;text-align:center">
               <div style="font-weight:800;font-size:15px">${esc(holeName(h))}</div>
-              <div style="font-size:10.5px;color:var(--muted);margin-top:3px">${esc(p ? p.name : '')} • پار این میدان: <b style="color:var(--gold-l)">${D.fa(par || '—')}</b>${D.tourRuleOf && D.tourRuleOf(t[0]) === 'full' ? ` • سقف قانون فول: ${D.fa(D.holeCap(par))}` : ''}</div>
+              <div style="font-size:10.5px;color:var(--muted);margin-top:3px">${esc(p ? p.name : '')}${multi ? ' • ' + esc(daysDef[dayIdx].label) : ''} • پار این میدان: <b style="color:var(--gold-l)">${D.fa(par || '—')}</b>${D.tourRuleOf && D.tourRuleOf(t[0]) === 'full' ? ` • سقف قانون فول: ${D.fa(D.holeCap(par))}` : ''}</div>
             </div>
           </div>
           <label style="font-size:11px;color:var(--muted)">⛳ تعداد ضربه بازیکن در این میدان</label>
@@ -4487,6 +5037,8 @@
       }</div>`;
       w.style.display = 'flex';
       $('#sw-close').addEventListener('click', () => { w.style.display = 'none'; mgmtTab = 'results'; APP.go('mgmt'); });
+      const selD = $('#sw-day');
+      if (selD) selD.addEventListener('change', () => { useDay(+selD.value); state = { step: 1, pid: null, hole: null, day: dayIdx }; render(); });
       $('#sw-peek').addEventListener('click', () => openScorecardModal(t, true));
       $('#sw-report').addEventListener('click', () => tourReport(t, () => render()));
       $$('#sw-body [data-swback]').forEach(b => b.addEventListener('click', () => { state.step = +b.dataset.swback; render(); }));
@@ -4496,8 +5048,8 @@
         $$('#sw-body .sw-hole').forEach(b => b.addEventListener('click', () => { state.hole = +b.dataset.hole; state.step = 3; render(); }));
         const fz = $('#sw-finalize');
         if (fz) fz.addEventListener('click', () => {
-          scFinalize(t, state.pid);
-          APP.toast(`کارت «${esc((playersOf().find(x => x.pid === state.pid) || {}).name || '')}» ثبت نهایی شد ✅`, 'green');
+          scFinalize(t, state.pid, multi ? dayIdx : null);
+          APP.toast(`کارت «${esc((playersOf().find(x => x.pid === state.pid) || {}).name || '')}»${multi ? ' — ' + esc(daysDef[dayIdx].label) : ''} ثبت نهایی شد ✅`, 'green');
           const ended = scAutoFinalize(t); /* همهٔ کارت‌ها نهایی شد → مسابقه پایان یافته */
           const doShow = () => tourReport(t, () => render());
           confirmPop({ title:'گزارش مسابقه', itemName: t[1] || 'این مسابقه', body:'می‌خواهید گزارش کامل مسابقه را ببینید؟', danger:false, confirmLabel:'بله، نمایش بده', onYes: doShow, onNo: () => render() });
@@ -4512,11 +5064,11 @@
           if (pen < 0 || pen > 10){ APP.toast('ضربه جریمه معتبر نیست', 'red'); return; }
           const dr = draftFor(state.pid);
           dr.holes[state.hole] = { s, pen, note };
-          savePid(state.pid, dr);
-          /* اگر قبلاً نهایی شده بود، کارت نهایی هم به‌روزرسانی شود */
+          saveDayView(state.pid);
+          /* اگر قبلاً نهایی شده بود، کارت نهایی همان روز هم به‌روزرسانی شود */
           if (dr.final){
             const lst = extraCards();
-            const i = lst.findIndex(c => c.tour === t[0] && c.pid === state.pid);
+            const i = lst.findIndex(c => c.tour === t[0] && c.pid === state.pid && (multi ? (+c.day || 0) === dayIdx : true));
             if (i >= 0){
               const strokes = {};
               Object.entries(dr.holes).forEach(([h, e2]) => { strokes[h] = e2.s + (e2.pen || 0); });
@@ -4524,7 +5076,7 @@
             }
           }
           APP.toast(`${holeName(state.hole)} ثبت شد ✓`, 'green');
-          state = { step: 1, pid: null, hole: null }; /* طبق خواسته: برگشت به لیست بازیکن */
+          state = { step: 1, pid: null, hole: null, day: dayIdx }; /* طبق خواسته: برگشت به لیست بازیکن */
           render();
         });
       }
@@ -4532,13 +5084,58 @@
     render();
   }
 
+  /* ═══ MULTIDAY_V1 — خروجی میان‌مسابقه‌ای هر روز ═══════════════════════════
+     در پایان هر روز (بدون بستن مسابقه) می‌توان خروجی PNG/چاپ گرفت. */
+  function dayOutput(t, dayIdx, btn){
+    const days = D.tourDaysOf(t);
+    const day = days[dayIdx];
+    if (!day) return;
+    const rr = D.loadResults()[t[0]] || {};
+    const ana = D.rankTournament(t, extraCards(), {
+      free: rr.free || [], withdrawn: (rr.withdrawn && typeof rr.withdrawn === 'object') ? rr.withdrawn : {},
+      nameOf: pid => String(pid).startsWith('free:') ? String(pid).slice(5) : (D.nameOf ? D.nameOf(+pid) : String(pid)),
+    });
+    const dt = ana.dayTables[dayIdx];
+    const rows = dt.rows.filter(r => !r.withdrawn);
+    const wdRows = dt.rows.filter(r => r.withdrawn);
+    const list = rr.free || [];
+    if (rows.length){
+      try { dayStoryPng(t, dt, rows, wdRows, btn); return; }
+      catch(e){ /* اگر ساخت تصویر ممکن نبود، به خروجی چاپ برمی‌گردیم */ }
+    }
+    /* خروجی ساده و مطمئن: صفحهٔ چاپ */
+    const jd = D.jalaliInfo(new Date(D.dateFrom(day.d)));
+    const win = window.open('', '_blank');
+    if (!win){ APP.toast('مرورگر پنجرهٔ خروجی را بست — پاپ‌آپ را مجاز کنید', 'red'); return; }
+    win.document.write(`<!DOCTYPE html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>خروجی ${esc(dt.label)} — ${esc(t[1])}</title>
+      <style>body{font-family:Tahoma,Arial,sans-serif;background:#fff;color:#111;padding:24px}h1{font-size:18px;margin:0 0 4px}small{color:#666}table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}th,td{border:1px solid #ddd;padding:7px 9px;text-align:center}th{background:#f4f4f4}tr:first-child td{font-weight:800}.wd{color:#b71c1c}@media print{body{padding:0}}</style></head><body>
+      <h1>${esc(t[1])} — ${esc(dt.label)}</h1>
+      <small>${D.fa(jd.dd)} ${jd.monthFa} • ${esc(D.COURSE_NAME[day.course] || '')} • ${D.fa(day.holeIds.length)} میدان • مجموع پار ${D.fa(dt.par)}</small>
+      <table><thead><tr><th>رتبه</th><th>بازیکن</th><th>ضربه</th><th>پار</th><th>نسبت به پار</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${D.fa(r.rank)}</td><td>${esc(r.name)}</td><td><b>${D.fa(r.total)}</b></td><td>${D.fa(r.par)}</td><td>${r.diff === 0 ? 'E' : (r.diff > 0 ? '+' : '−') + D.fa(Math.abs(r.diff))}</td></tr>`).join('')}
+      ${wdRows.map(r => `<tr class="wd"><td>انصراف</td><td>${esc(r.name)}</td><td colspan="3">—</td></tr>`).join('')}
+      </tbody></table>
+      <p style="margin-top:16px;font-size:11px;color:#777">خروجی میان‌مسابقه‌ای — مسابقه هنوز باز است و روزهای بعد اضافه می‌شوند.</p>
+      <script>window.onload=function(){setTimeout(function(){window.print();},350);}<\/script>
+      </body></html>`);
+    win.document.close();
+  }
+
   /* ── مودال اسکورکارت مسابقه: جدول بازیکن × حفره + جمع + نسبت به پار ──
      live=true (از دکمهٔ «👁 جدول» ویزارد): پیش‌نویس‌های در حال ثبت هم زنده در جدول می‌آیند و هر ۳ ثانیه به‌روزرسانی می‌شود */
   function openScorecardModal(t, live){
     if (openScorecardModal._tm){ clearInterval(openScorecardModal._tm); openScorecardModal._tm = null; }
     const S = gstate().S;
-    const holeIds = (D.tourHoleIds ? D.tourHoleIds(t) : Array.from({length: t[4]||18}, (_,i)=>i+1));
-    const parsAll = D.parsOf(t[3]) || [];
+    const daysDef = D.tourDaysOf(t);
+    const multi = !!(D.isMultiDay && D.isMultiDay(t));
+    /* MULTIDAY_V1: جدول برای یک روز (با انتخابگر) یا همهٔ روزها پشت‌سرهم */
+    let viewDay = multi ? (openScorecardModal._viewDay != null ? openScorecardModal._viewDay : 0) : -1;
+    const curCourse = () => multi && viewDay >= 0 ? daysDef[viewDay].course : +t[3];
+    const holeIds = (() => {
+      if (multi && viewDay >= 0) return daysDef[viewDay].holeIds.slice();
+      return (D.tourHoleIds ? D.tourHoleIds(t) : Array.from({length: t[4]||18}, (_,i)=>i+1));
+    })();
+    const parsAll = D.parsOf(curCourse()) || [];
     const pars = holeIds.map(h => parsAll[h-1] || 4);
     const parTotal = pars.reduce((a,b)=>a+b,0);
     const j = D.jalaliInfo(D.dateFrom(t[5]));
@@ -4556,24 +5153,30 @@
 
     /* ── ساخت ردیف‌ها: کارت‌های نهایی + (در حالت زنده) پیش‌نویس‌های در حال ثبت ── */
     const rows = [];
-    S.scorecards.filter(sc => +sc.tour === t[0]).forEach(sc => {
-      rows.push({ pidKey: String(sc.pid),
+    const wdMap = D.tourWithdrawn ? D.tourWithdrawn(t[0]) : {};
+    const dayOf = c => multi ? (+c.day || 0) : 0;
+    S.scorecards.filter(sc => +sc.tour === t[0] && (!multi || viewDay < 0 || dayOf(sc) === viewDay)).forEach(sc => {
+      rows.push({ pidKey: String(sc.pid), day: dayOf(sc),
         name: String(sc.pid).startsWith('free:') ? String(sc.pid).slice(5) + ' — بازیکن آزاد' : (D.nameOf(+sc.pid) || 'بازیکن'),
-        strokes: sc.strokes || {}, caps: sc.caps || null, capped: sc.capped || 0, live: false });
+        strokes: sc.strokes || {}, caps: sc.caps || null, capped: sc.capped || 0, live: false,
+        withdrawn: !!wdMap[String(sc.pid)] });
     });
     if (live){
       const drT = scDraftTour(t[0]) || {};
       Object.keys(drT).forEach(k => {
         if (k === '__meta') return;
         const d = drT[k];
-        if (!d || !d.holes || !Object.keys(d.holes).length) return;
+        if (!d) return;
+        /* چندروزه: فقط پیش‌نویس همان روز */
+        const holes = multi ? ((((d.days || {})[viewDay >= 0 ? viewDay : 0] || {}).holes) || {}) : (d.holes || {});
+        if (!Object.keys(holes).length) return;
         if (rows.some(r => r.pidKey === String(k))) return;  /* کارت نهایی‌اش هست */
         const strokes = {};
-        Object.entries(d.holes).forEach(([h, e]) => { strokes[h] = (e.s|0) + (e.pen||0); });
+        Object.entries(holes).forEach(([h, e]) => { strokes[h] = (e.s|0) + (e.pen||0); });
         const pidKey = String(k);
-        rows.push({ pidKey,
+        rows.push({ pidKey, day: multi ? (viewDay >= 0 ? viewDay : 0) : 0,
           name: pidKey.startsWith('free:') ? pidKey.slice(5) + ' — بازیکن آزاد' : (D.nameOf(+pidKey) || 'بازیکن'),
-          strokes, caps: null, capped: 0, live: true });
+          strokes, caps: null, capped: 0, live: true, withdrawn: !!wdMap[pidKey] });
       });
     }
     rows.forEach(r => {
@@ -4611,7 +5214,12 @@
     m.innerHTML = `
     <div class="glass gold-border sc-scroll" style="width:min(920px,96vw);max-height:92vh;overflow:auto;padding:20px 22px">
       <div class="card-head"><span class="ic">${live ? '📡' : '📋'}</span><h3>${live ? 'جدول زندهٔ ' : 'اسکورکارت '}«${esc(t[1])}»</h3>
-        <span class="tag">${D.fa(j.dd)} ${j.monthFa} • ${esc(D.COURSE_NAME[t[3]] || '—')} • ${esc(holeIds.map(h => holeName(h)).join('، '))} • پار ${D.fa(parTotal)}${rule === 'full' ? ' • ⚖️ قانون فول' : ''}</span></div>
+        <span class="tag">${D.fa(j.dd)} ${j.monthFa} • ${esc(D.COURSE_NAME[curCourse()] || '—')} • ${esc(holeIds.map(h => holeName(h)).join('، '))} • پار ${D.fa(parTotal)}${rule === 'full' ? ' • ⚖️ قانون فول' : ''}${multi && viewDay >= 0 ? ' • ' + esc(daysDef[viewDay].label) : ''}</span></div>
+      ${multi ? `<div style="display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap" id="sc-daybar">
+        <span style="font-size:11px;color:var(--muted)">روز:</span>
+        ${daysDef.map((d2, i) => `<button type="button" class="btn sm ${viewDay === i ? '' : 'ghost'}" data-scd="${i}" style="font-size:10.5px;padding:4px 10px">${esc(d2.label)}</button>`).join('')}
+        <button type="button" class="btn sm ${viewDay < 0 ? '' : 'ghost'}" data-scd="all" style="font-size:10.5px;padding:4px 10px">همهٔ روزها</button>
+      </div>` : ''}
       ${live ? `<div style="display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap">
         <span class="chip green" style="font-size:10px">🟢 زنده — با هر ضربهٔ ثبت‌شده به‌روز می‌شود</span>
         <span class="chip dim" style="font-size:10px">${D.fa(liveN)} پیش‌نویس در حال ثبت • ${D.fa(rows.length - liveN)} نهایی</span>
@@ -4625,7 +5233,9 @@
         <tbody>${rows.map((r,i) => {
           const ref = live ? r.delta : (r.total - parTotal);
           const medal = (i === 0 && r.played) ? '🥇' : (i === 1 && r.played) ? '🥈' : (i === 2 && r.played) ? '🥉' : '';
-          const status = r.live
+          const status = r.withdrawn
+            ? `<span class="chip" style="font-size:9px;background:rgba(229,57,53,.14);border:1px solid rgba(229,57,53,.45);color:#ffb0b0;font-weight:800">انصراف</span>`
+            : r.live
             ? `<span class="chip gold" style="font-size:9px" title="پیش‌نویس — ثبت نهایی نشده">⏳ زنده ${D.fa(r.played)}/${D.fa(pars.length)}</span>`
             : `<span class="chip green" style="font-size:9px">✔ نهایی</span>`;
           return `<tr${i === 0 ? ' style="background:rgba(212,175,55,.08)"' : (r.live ? ' style="background:rgba(30,187,138,.045)"' : '')}>
@@ -4643,6 +5253,12 @@
     </div>`;
     m.style.display = 'flex';
     const scEl2 = m.querySelector('.sc-scroll'); if (scEl2 && keepTop) scEl2.scrollTop = keepTop;
+    m.querySelectorAll('[data-scd]').forEach(b => b.addEventListener('click', () => {
+      viewDay = b.dataset.scd === 'all' ? -1 : +b.dataset.scd;
+      openScorecardModal._viewDay = viewDay;
+      openScorecardModal(t, live);
+    }));
+    if (multi) openScorecardModal._viewDay = viewDay;
     $('#sc-close').addEventListener('click', () => { m.style.display = 'none'; if (openScorecardModal._tm){ clearInterval(openScorecardModal._tm); openScorecardModal._tm = null; } });
     if (live) openScorecardModal._tm = setInterval(() => {
       const mm = $('#modal-scorecard');
@@ -6101,7 +6717,7 @@
   /* بازگشایی رکوردهای «رپشده» (اثر باگ قدیمی push روی آرایهٔ نمایشی) */
   function unwrapTour(x){
     if (x && typeof x === 'object' && Array.isArray(x.t) && x.name === undefined)
-      return { name: x.t[1] || '', lvl: +x.t[2] || 2, course: +x.t[3] || 0, holes: +x.t[4] || 18, date: x.t[5] || '', end: x.end || '', time: x.time || '', rule: x.rule || 'normal', p1: x.p1, p2: x.p2, p3: x.p3, entry: x.entry, schedule: Array.isArray(x.schedule) ? x.schedule : [], holeIds: x.holeIds };
+      return { name: x.t[1] || '', lvl: +x.t[2] || 2, course: +x.t[3] || 0, holes: +x.t[4] || 18, date: x.t[5] || '', end: x.end || '', time: x.time || '', rule: x.rule || 'normal', p1: x.p1, p2: x.p2, p3: x.p3, entry: x.entry, schedule: Array.isArray(x.schedule) ? x.schedule : [], holeIds: x.holeIds, days: Array.isArray(x.days) ? x.days : undefined };
     return x;
   }
   function holeName(n){ return (D.holeName ? D.holeName(n) : ('میدان ' + D.fa(n))); }
@@ -6358,5 +6974,8 @@
     getSettings, saveSettings, DEFAULTS,
     getSiteInfo, saveSiteInfo, SITE_DEFAULTS,
     drawSatellite, openMapPicker, mgmtCoins, mgmtHonor, mgmtShop,
+    /* MULTIDAY_V1 — سطح تست‌پذیر موتور مسابقه (پیش‌نویس/ثبت نهایی/انصراف) */
+    _test: { scFinalize, scDraftLoad, scDraftSave, scDraftTour, syncResultsFromCards, scAutoFinalize,
+             finalizeTournament, scWithdraw, scPenalty, scRemovePlayer, isMulti, dayHolesOf, dayFinal },
   };
 })();

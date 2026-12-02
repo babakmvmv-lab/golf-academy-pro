@@ -156,10 +156,15 @@ console.log('\n۶) استوری تقویم فصل');
     drawn.length = 0;
     btn.click();
     await new Promise(r => setTimeout(r, 3000));
-    ok('ساعت شروع روی بوم', drawn.some(t => /09:30/.test(t)), 'کشیده‌شده‌ها: ' + drawn.filter(t=>/🕒|•/.test(t)).join(' | '));
-    ok('ساعت پایان روی بوم', drawn.some(t => /14:00/.test(t)));
-    ok('رویداد دوم: ۱۷:۰۰ روی بوم', drawn.some(t => /17:00/.test(t)));
-    ok('رویداد دوم: ۱۹:۳۰ روی بوم', drawn.some(t => /19:30/.test(t)));
+    /* CAL_TIME_V2 — ارقام فارسی و قالب «۱۲ آذر  🕒 ساعت ۰۹:۰۰ تا ۱۰:۰۰» */
+    const line1 = drawn.find(t => /🕒/.test(t)) || '';
+    ok('ساعت شروع روی بوم (ارقام فارسی)', /۰۹:۳۰/.test(line1), 'خط: ' + line1);
+    ok('ساعت پایان روی بوم (ارقام فارسی)', /۱۴:۰۰/.test(line1));
+    ok('قالب: «ساعت ۰۹:۳۰ تا ۱۴:۰۰»', /ساعت\s+۰۹:۳۰\s+تا\s+۱۴:۰۰/.test(line1), 'خط: ' + line1);
+    ok('نوعِ رویداد از خط حذف شده', !/مسابقه\s*•/.test(line1), 'خط: ' + line1);
+    ok('تاریخ در خط مانده', /[۰-۹]+\s+(فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)/.test(line1), 'خط: ' + line1);
+    ok('رویداد دوم: ۱۷:۰۰ روی بوم', drawn.some(t => /۱۷:۰۰/.test(t)));
+    ok('رویداد دوم: ۱۹:۳۰ روی بوم', drawn.some(t => /۱۹:۳۰/.test(t)));
     ok('آیکن 🕒 استفاده شده', drawn.some(t => t.includes('🕒')));
   }
 }
@@ -171,6 +176,7 @@ console.log('\n۷) رویداد بدون ساعت');
   const { w } = boot({ ga_events: JSON.stringify([ev]) });
   const e = w.APP._test.seasonCalendarEvents().find(x => /اردو/.test(x.name));
   ok('timeText خالی است', e && e.timeText === '', JSON.stringify(e && e.timeText));
+  ok('timeFrom/timeTo خالی‌اند', e && !e.timeFrom && !e.timeTo);
 }
 
 console.log(`\n${fail === 0 ? '✅ همهٔ تست‌ها پاس شد' : '❌ خطا'} — ${pass} پاس، ${fail} خطا`);

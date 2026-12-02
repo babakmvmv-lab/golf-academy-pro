@@ -24956,6 +24956,17 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
         const j2 = D.jalaliInfo(nx2.d);
         const left0 = Math.max(0, Math.ceil((nx2.d - D.TODAY) / 86400000));
         const col0 = TCOL[nx2.type] || GOLD;
+        /* CAL_TIME_V2 — خطِ تاریخ/ساعت: «۱۲ آذر  🕒 ساعت ۰۹:۰۰ تا ۱۰:۰۰»
+           (نوعِ رویداد حذف شد چون بالای همین خط با آیکن و نام آمده · رقم‌ها فارسی) */
+        const dateLine = e => {
+          const j = D.jalaliInfo(e.d);
+          let t = D.fa(j.dd) + ' ' + MONTHS[j.mm - 1];
+          if (e.timeFrom || e.timeTo){
+            t += '  🕒 ساعت ' + (e.timeFrom ? D.fa(e.timeFrom) : '—');
+            if (e.timeTo) t += ' تا ' + D.fa(e.timeTo);
+          }
+          return t;
+        };
         txt('تقویم فصل  ' + D.fa(D.seasonYear), W / 2, 418, '600', 22, MUT);
         /* هیرو مثل نوار صفحه: عکس راست، اسم طلایی، عدد روز چپ */
         const hx = 52, hy = 436, hw = 976, hh = 250;
@@ -24965,8 +24976,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
         const tx = imgX - 22;
         txt('رویداد بعدی', tx, hy + 72, '600', 22, MUT, 'right', 520);
         txt((TYPE_ICON[nx2.type] || '🏆') + '  ' + nx2.name, tx, hy + 128, '900', 44, GL, 'right', 520);
-        txt(nx2.type + '  •  ' + D.fa(j2.dd) + ' ' + MONTHS[j2.mm - 1] + (nx2.timeText ? '  •  🕒 ' + nx2.timeText : ''),
-            tx, hy + 178, '500', 22, nx2.timeText ? GL : MUT, 'right', 520);
+        txt(dateLine(nx2), tx, hy + 178, '600', 28, (nx2.timeFrom || nx2.timeTo) ? GL : MUT, 'right', 520);
         const nxNum = hx + 118;
         txt(D.fa(left0), nxNum, hy + 128, '900', 92, GL);
         txt('روز تا شروع', nxNum, hy + 178, '500', 20, MUT);
@@ -24990,8 +25000,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
           c.fillStyle = 'rgba(255,255,255,.045)'; c.strokeStyle = col + '77'; c.lineWidth = 1.8; c.fill(); c.stroke();
           rrect(hx, y, 12, 96, 8); c.fillStyle = col; c.fill();
           txt((TYPE_ICON[e.type] || '') + '  ' + e.name, 560, y + 42, '800', 28, FG, 'center', 700);
-          txt(e.type + '  •  ' + D.fa(jj.dd) + ' ' + MONTHS[jj.mm - 1] + (e.timeText ? '  •  🕒 ' + e.timeText : ''),
-              560, y + 74, '500', 18, e.timeText ? GOLD : MUT, 'center', 700);
+          txt(dateLine(e), 560, y + 76, '600', 23, (e.timeFrom || e.timeTo) ? GOLD : MUT, 'center', 700);
           txt(left <= 0 ? 'امروز' : D.fa(left) + ' روز', hx + hw - 70, y + 58, '900', 24, col);
         }
         /* تقویم پایین‌تر */

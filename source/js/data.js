@@ -1768,12 +1768,16 @@
       }
       if (force && typeof confirm === 'function' &&
           !confirm('بازنشانی کامل دادهٔ فصل: مسابقات، نتایج، کارت‌ها و مشخصات بازیکنان این دستگاه پاک می‌شود. مطمئن هستید؟')) return;
-      const keys = ['ga_tour_rules','ga_results','ga_tour_override','ga_tour_hidden','ga_programs','ga_courses','ga_course_override','ga_course_geo','ga_tournaments','ga_scorecards','ga_del_acts','ga_events','ga_custom_players','ga_player_users','ga_players'];
+      const keys = ['ga_tour_rules','ga_results','ga_tour_override','ga_tour_hidden','ga_programs','ga_courses','ga_course_override','ga_course_geo','ga_tournaments','ga_scorecards','ga_del_acts','ga_events','ga_custom_players','ga_player_users'];
       keys.forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
       // تولد اعضا (برای نمایش سن/تولد در مدیریت)
       const births = {1:'1987-03-21',2:'2009-03-21',3:'2009-08-01',4:'2008-09-01',5:'2011-04-15',6:'2010-05-10',7:'2010-08-20',8:'2017-03-21'};
-      const ed = {};
-      Object.keys(births).forEach(pid => { ed[pid] = { birth: births[pid] }; });
+      /* پروندهٔ بازیکنان (ga_players) هرگز بازنویسی نمی‌شود — حادثهٔ ۱۴۰۵/۰۹/۱۱:
+         اینجا قبلاً یک شیءِ فقط-تاریخ-تولد ساخته و جای کل پرونده (عکس، آدرس، تلفن، کدملی،
+         نام پدر…) گذاشته می‌شد. بذر فقط فیلدهای خالی را پر می‌کند. */
+      let ed = {};
+      try { ed = JSON.parse(localStorage.getItem('ga_players') || '{}') || {}; } catch(e){ ed = {}; }
+      Object.keys(births).forEach(pid => { if (!ed[pid]) ed[pid] = {}; if (!ed[pid].birth) ed[pid].birth = births[pid]; });
       localStorage.setItem('ga_players', JSON.stringify(ed));
       /* نتایجِ مسابقات دیگر هرگز «بذر» نمی‌شود: نتایج دادهٔ واقعی است و تولید نسخهٔ ساختگی
          همان چیزی بود که می‌توانست بعداً روی ابر بنشیند و نتیجهٔ واقعی را بازنویسی کند. */

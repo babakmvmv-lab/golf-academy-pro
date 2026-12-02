@@ -41,6 +41,7 @@
     'ga_cloud_ts': 1,
     'ga_edit_at': 1,
     'ga_cloud_parked': 1,      // تغییرات ارسال‌نشدنیِ کاربر قبلی روی این دستگاه (فقط محلی، برای بازیابی دستی)
+    'ga_cloud_unseen': 1,      // کلیدهایی که روی دستگاه هستند ولی با حساب فعلی از سرور دیده نمی‌شوند (فقط محلی)
     '__ga_t': 1,
     /* امنیت: یوزر/رمز هرگز روی ابر نرود — فقط محلی نگه داشته می‌شود */
     'ga_users': 1,
@@ -259,6 +260,9 @@
      همین مرورگر چیزی ذخیره نکرده بود و بعد عضو وارد شد) نباید جلوی دیدن نسخهٔ ابری را برای همیشه بگیرد.
      مقدار محلی پاک نمی‌شود؛ در ga_cloud_parked کنار گذاشته می‌شود و نسخهٔ ابری نمایش داده می‌شود. */
   var PARK_KEY = 'ga_cloud_parked';
+  /* کلیدهایی که روی همین دستگاه مقدار دارند ولی در فهرستِ کامل سرور برنگشتند — چون حذف شده‌اند
+     یا چون با این حساب/نقش اجازهٔ دیدنشان نیست (RLS). فقط ثبت می‌شود؛ هیچ‌چیز حذف نمی‌شود. */
+  var UNSEEN_KEY = 'ga_cloud_unseen';
   function park(k, raw, stamp) {
     try {
       var p = jread(PARK_KEY, {});
@@ -780,14 +784,22 @@
           /* اگر این دستگاه زمین/نقشه دارد ولی کلید هنوز در ابر ساخته نشده، آن را هم صف کن. */
           var remoteKeys = {};
           (rows || []).forEach(function (r) { if (r && r.k) remoteKeys[r.k] = 1; });
-          /* کلیدی که قبلاً از سرور آمده بود و حالا روی سرور نیست (حذف شده یا این کاربر اجازهٔ دیدنش را ندارد)
-             از این مرورگر هم برداشته می‌شود — مگر تغییر ارسال‌نشده داشته باشد. فقط با فهرست کامل. */
+          /* کلیدی که قبلاً از سرور آمده بود و حالا در فهرست کامل نیست.
+             ⛔ حذف خودکار ممنوع — حادثهٔ ۱۴۰۵/۰۹/۱۱ (ناپدیدشدن عکس و مشخصات ۸ بازیکن):
+             با قفلِ supabase/ga_store_lockdown.sql ردیف‌هایی مثل ga_players، ga_avatars و
+             ga_subscriptions برای نقش anon حتی در فهرست هم نمی‌آیند (count = 0) و برای نقش
+             authenticated فقط با ga_is_member() برمی‌گردند. این بلوک قبلاً «نبودن در فهرست» را
+             با «حذف‌شده» یکی می‌گرفت و نسخهٔ سالم را از همان مرورگر پاک می‌کرد.
+             رفتار جدید: مقدار محلی دست‌نخورده می‌ماند و کلید فقط در ga_cloud_unseen ثبت می‌شود
+             تا پنل بتواند بگوید «این بخش روی دستگاه هست ولی با این حساب دیده نمی‌شود». */
           if (!only && authorized && rows.length < 500) {
+            var unseen = jread(UNSEEN_KEY, {});
             Object.keys(ts).forEach(function (k) {
-              if (remoteKeys[k] || d[k] || SKIP[k] || k.indexOf(PFX) !== 0) return;
-              try { if (L.getItem(k) !== null) { L.removeItem(k); applied++; } } catch (e) {}
-              delete ts[k];
+              if (remoteKeys[k] || SKIP[k] || k.indexOf(PFX) !== 0) return;
+              unseen[k] = { at: localStamp(), hasLocal: L.getItem(k) !== null, dirty: !!d[k] };
             });
+            Object.keys(unseen).forEach(function (k) { if (remoteKeys[k]) delete unseen[k]; });
+            jwrite(UNSEEN_KEY, unseen);
           }
           if (!only) Object.keys(COURSE_MERGE).concat(Object.keys(SUB_MERGE)).forEach(function (k) {
             if (!remoteKeys[k] && L.getItem(k) !== null && !d[k]) d[k] = localStamp();

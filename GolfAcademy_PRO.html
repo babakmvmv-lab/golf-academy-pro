@@ -3752,6 +3752,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     'ga_cloud_ts': 1,
     'ga_edit_at': 1,
     'ga_cloud_parked': 1,      // تغییرات ارسال‌نشدنیِ کاربر قبلی روی این دستگاه (فقط محلی، برای بازیابی دستی)
+    'ga_cloud_unseen': 1,      // کلیدهایی که روی دستگاه هستند ولی با حساب فعلی از سرور دیده نمی‌شوند (فقط محلی)
     '__ga_t': 1,
     /* امنیت: یوزر/رمز هرگز روی ابر نرود — فقط محلی نگه داشته می‌شود */
     'ga_users': 1,
@@ -3970,6 +3971,9 @@ svg.leaflet-image-layer.leaflet-interactive path {
      همین مرورگر چیزی ذخیره نکرده بود و بعد عضو وارد شد) نباید جلوی دیدن نسخهٔ ابری را برای همیشه بگیرد.
      مقدار محلی پاک نمی‌شود؛ در ga_cloud_parked کنار گذاشته می‌شود و نسخهٔ ابری نمایش داده می‌شود. */
   var PARK_KEY = 'ga_cloud_parked';
+  /* کلیدهایی که روی همین دستگاه مقدار دارند ولی در فهرستِ کامل سرور برنگشتند — چون حذف شده‌اند
+     یا چون با این حساب/نقش اجازهٔ دیدنشان نیست (RLS). فقط ثبت می‌شود؛ هیچ‌چیز حذف نمی‌شود. */
+  var UNSEEN_KEY = 'ga_cloud_unseen';
   function park(k, raw, stamp) {
     try {
       var p = jread(PARK_KEY, {});
@@ -4491,14 +4495,22 @@ svg.leaflet-image-layer.leaflet-interactive path {
           /* اگر این دستگاه زمین/نقشه دارد ولی کلید هنوز در ابر ساخته نشده، آن را هم صف کن. */
           var remoteKeys = {};
           (rows || []).forEach(function (r) { if (r && r.k) remoteKeys[r.k] = 1; });
-          /* کلیدی که قبلاً از سرور آمده بود و حالا روی سرور نیست (حذف شده یا این کاربر اجازهٔ دیدنش را ندارد)
-             از این مرورگر هم برداشته می‌شود — مگر تغییر ارسال‌نشده داشته باشد. فقط با فهرست کامل. */
+          /* کلیدی که قبلاً از سرور آمده بود و حالا در فهرست کامل نیست.
+             ⛔ حذف خودکار ممنوع — حادثهٔ ۱۴۰۵/۰۹/۱۱ (ناپدیدشدن عکس و مشخصات ۸ بازیکن):
+             با قفلِ supabase/ga_store_lockdown.sql ردیف‌هایی مثل ga_players، ga_avatars و
+             ga_subscriptions برای نقش anon حتی در فهرست هم نمی‌آیند (count = 0) و برای نقش
+             authenticated فقط با ga_is_member() برمی‌گردند. این بلوک قبلاً «نبودن در فهرست» را
+             با «حذف‌شده» یکی می‌گرفت و نسخهٔ سالم را از همان مرورگر پاک می‌کرد.
+             رفتار جدید: مقدار محلی دست‌نخورده می‌ماند و کلید فقط در ga_cloud_unseen ثبت می‌شود
+             تا پنل بتواند بگوید «این بخش روی دستگاه هست ولی با این حساب دیده نمی‌شود». */
           if (!only && authorized && rows.length < 500) {
+            var unseen = jread(UNSEEN_KEY, {});
             Object.keys(ts).forEach(function (k) {
-              if (remoteKeys[k] || d[k] || SKIP[k] || k.indexOf(PFX) !== 0) return;
-              try { if (L.getItem(k) !== null) { L.removeItem(k); applied++; } } catch (e) {}
-              delete ts[k];
+              if (remoteKeys[k] || SKIP[k] || k.indexOf(PFX) !== 0) return;
+              unseen[k] = { at: localStamp(), hasLocal: L.getItem(k) !== null, dirty: !!d[k] };
             });
+            Object.keys(unseen).forEach(function (k) { if (remoteKeys[k]) delete unseen[k]; });
+            jwrite(UNSEEN_KEY, unseen);
           }
           if (!only) Object.keys(COURSE_MERGE).concat(Object.keys(SUB_MERGE)).forEach(function (k) {
             if (!remoteKeys[k] && L.getItem(k) !== null && !d[k]) d[k] = localStamp();
@@ -7279,12 +7291,16 @@ window.IR_HOLIDAYS_1405 = IR_HOLIDAYS_1405;
       }
       if (force && typeof confirm === 'function' &&
           !confirm('بازنشانی کامل دادهٔ فصل: مسابقات، نتایج، کارت‌ها و مشخصات بازیکنان این دستگاه پاک می‌شود. مطمئن هستید؟')) return;
-      const keys = ['ga_tour_rules','ga_results','ga_tour_override','ga_tour_hidden','ga_programs','ga_courses','ga_course_override','ga_course_geo','ga_tournaments','ga_scorecards','ga_del_acts','ga_events','ga_custom_players','ga_player_users','ga_players'];
+      const keys = ['ga_tour_rules','ga_results','ga_tour_override','ga_tour_hidden','ga_programs','ga_courses','ga_course_override','ga_course_geo','ga_tournaments','ga_scorecards','ga_del_acts','ga_events','ga_custom_players','ga_player_users'];
       keys.forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
       // تولد اعضا (برای نمایش سن/تولد در مدیریت)
       const births = {1:'1987-03-21',2:'2009-03-21',3:'2009-08-01',4:'2008-09-01',5:'2011-04-15',6:'2010-05-10',7:'2010-08-20',8:'2017-03-21'};
-      const ed = {};
-      Object.keys(births).forEach(pid => { ed[pid] = { birth: births[pid] }; });
+      /* پروندهٔ بازیکنان (ga_players) هرگز بازنویسی نمی‌شود — حادثهٔ ۱۴۰۵/۰۹/۱۱:
+         اینجا قبلاً یک شیءِ فقط-تاریخ-تولد ساخته و جای کل پرونده (عکس، آدرس، تلفن، کدملی،
+         نام پدر…) گذاشته می‌شد. بذر فقط فیلدهای خالی را پر می‌کند. */
+      let ed = {};
+      try { ed = JSON.parse(localStorage.getItem('ga_players') || '{}') || {}; } catch(e){ ed = {}; }
+      Object.keys(births).forEach(pid => { if (!ed[pid]) ed[pid] = {}; if (!ed[pid].birth) ed[pid].birth = births[pid]; });
       localStorage.setItem('ga_players', JSON.stringify(ed));
       /* نتایجِ مسابقات دیگر هرگز «بذر» نمی‌شود: نتایج دادهٔ واقعی است و تولید نسخهٔ ساختگی
          همان چیزی بود که می‌توانست بعداً روی ابر بنشیند و نتیجهٔ واقعی را بازنویسی کند. */

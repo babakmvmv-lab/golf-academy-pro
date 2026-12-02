@@ -5024,10 +5024,34 @@
     };
     function S2players(){ return activePlayersList(); }
 
+    /* ═══ DRAFT_LIVE_V1 — رفع باگ «عدد وارد می‌کنم، ثبت نمی‌شود» ═══════════════
+       قبلاً draftRoot هر بار scDraftTour می‌خواند (پارسِ تازهٔ localStorage) و شیء
+       دوریخی برمی‌گرداند؛ draftFor روی همان می‌نوشت و بعد saveDayView ریشهٔ *قدیمی* را
+       ذخیره می‌کرد ⇒ همهٔ میدان‌ها به‌جز میدانِ جاری پاک می‌شدند.
+       حالا یک نسخهٔ زنده در حافظه نگه می‌داریم و فقط وقتی از بیرون عوض شود دوباره می‌خوانیم. */
+    let draftAll = null;           /* { tid: { pid: {holes,final,days,finalDays} } } */
+    let draftRaw = null;           /* رشتهٔ خام آخرین خواندن/نوشتن، برای تشخیص تغییر بیرونی */
+    function draftAllLoad(){
+      const raw = localStorage.getItem('ga_score_draft') || '{}';
+      /* فقط وقتی از بیرون (تب دیگر/همگام‌سازی ابری) عوض شده، دوباره می‌خوانیم */
+      if (!draftAll || raw !== draftRaw){
+        try { draftAll = JSON.parse(raw) || {}; } catch(e){ draftAll = {}; }
+        draftRaw = raw;
+      }
+      return draftAll;
+    }
+    function draftAllSave(){
+      try {
+        const raw = JSON.stringify(draftAll || {});
+        localStorage.setItem('ga_score_draft', raw);
+        draftRaw = raw;
+      } catch(e){}
+    }
     function draftRoot(pid){
-      const all = scDraftTour(t[0]);
-      if (!all[pid]) all[pid] = { holes: {}, final: false };
-      return all[pid];
+      const all = draftAllLoad();
+      if (!all[t[0]]) all[t[0]] = {};
+      if (!all[t[0]][pid]) all[t[0]][pid] = { holes: {}, final: false };
+      return all[t[0]][pid];      /* ← همان شیء زنده، نه کپی */
     }
     /* نمای «روز جاری» از پیش‌نویس؛ در تک‌روزه همان آبجکت قبلی است */
     function draftFor(pid){
@@ -5050,10 +5074,10 @@
       });
     }
     function savePid(pid, obj){
-      const d = scDraftLoad();
+      const d = draftAllLoad();     /* همان نسخهٔ زنده */
       if (!d[t[0]]) d[t[0]] = {};
-      d[t[0]][pid] = Object.assign(obj, { by: (APP.users && APP.users.label ? APP.users.label(curU) : curU), ts: new Date().toISOString() });
-      scDraftSave(d);
+      d[t[0]][pid] = Object.assign(obj || {}, { by: (APP.users && APP.users.label ? APP.users.label(curU) : curU), ts: new Date().toISOString() });
+      draftAllSave();
     }
     /* ذخیرهٔ نمای روز جاری روی ریشهٔ پیش‌نویس */
     function saveDayView(pid){

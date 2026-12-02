@@ -26,6 +26,12 @@ SIZES = {
     'open_sky.webp':    (1100, 82),
     'open_hole.webp':    (1100, 82),
     'story_bg.webp':    (1080, 86),   # STORY_DESIGN_V13 — پس‌زمینهٔ استوری
+    # EV_THUMB_V1 — تصویر اختصاصی هر نوع رویداد در دایرهٔ کارت «رویداد بعدی»
+    'ev_training.webp': (420, 82), 'ev_match.webp': (420, 82),
+    'ev_class.webp':    (420, 82), 'ev_trophy.webp': (420, 82),
+    'ev_tour.webp':     (420, 82), 'ev_meeting.webp': (420, 82),
+    'ev_ceremony.webp': (420, 82), 'ev_free.webp': (420, 82),
+    'ev_arrival.webp':  (420, 82),
 }
 
 def img_uri(name):

@@ -2848,8 +2848,12 @@ const sp = $('#st-podium');
   /* ── منبع مشترک رویدادهای فصل: هم صفحهٔ تقویم، هم انتشار خودکار در سایت ──
      قبلاً فقط داخل pageCal ساخته می‌شد و انتشار، دستی و جدا بود. */
   function seasonCalendarEvents(){
-    const TYPE_ICON = { 'مسابقه':'🏆', 'کلاس':'📚', 'تمرین':'🏌️', 'اردو':'🏕️' };
-    const TYPES = ['مسابقه','کلاس','تمرین','اردو'];
+    /* EVENT_TYPES_V2 — انواع رویداد تقویم (به‌درخواست کاربر: ورود، مسابقه، تمرین، کلاس،
+       اهدای جام، تور، جلسه، مراسم، آزاد). «اردو» برای سازگاری با دادهٔ قدیمی مانده. */
+    const TYPE_ICON = { 'مسابقه':'🏆', 'کلاس':'📚', 'تمرین':'🏌️', 'اردو':'🏕️',
+                        'اهدای جام':'🏆', 'تور':'🗺️', 'جلسه':'👥', 'مراسم':'🎖️',
+                        'آزاد':'⛳', 'ورود':'🚪' };
+    const TYPES = ['ورود','مسابقه','تمرین','کلاس','اهدای جام','تور','جلسه','مراسم','آزاد','اردو'];
     const events = [];
     let eid = 0;
     const ev = o => events.push(Object.assign({ id: ++eid }, o));
@@ -2895,8 +2899,12 @@ const sp = $('#st-podium');
     const MONTHS = D.MONTHS_FA;
     const DAYS_IN = [31,31,31,31,31,31,30,30,30,30,30,29];
     const WD = (D.CAL_WD_SHORT && D.CAL_WD_SHORT.length === 7) ? D.CAL_WD_SHORT : ['ش','ی','د','س','چ','پ','ج'];
-    const TYPE_ICON = { 'مسابقه':'🏆', 'کلاس':'📚', 'تمرین':'🏌️', 'اردو':'🏕️' };
-    const TYPES = ['مسابقه','کلاس','تمرین','اردو'];
+    /* EVENT_TYPES_V2 — انواع رویداد تقویم (به‌درخواست کاربر: ورود، مسابقه، تمرین، کلاس،
+       اهدای جام، تور، جلسه، مراسم، آزاد). «اردو» برای سازگاری با دادهٔ قدیمی مانده. */
+    const TYPE_ICON = { 'مسابقه':'🏆', 'کلاس':'📚', 'تمرین':'🏌️', 'اردو':'🏕️',
+                        'اهدای جام':'🏆', 'تور':'🗺️', 'جلسه':'👥', 'مراسم':'🎖️',
+                        'آزاد':'⛳', 'ورود':'🚪' };
+    const TYPES = ['ورود','مسابقه','تمرین','کلاس','اهدای جام','تور','جلسه','مراسم','آزاد','اردو'];
 
     const events = seasonCalendarEvents();
 
@@ -3022,10 +3030,38 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
           im.src = src;
           setTimeout(() => fin(null), 3000);
         });
+        /* EV_THUMB_V1 — تصویر اختصاصی هر نوع رویداد (به‌جای توپ عمومی در همه) */
+        /* مسیرها باید literal باشند تا build_standalone بتواند data-URI جای‌گذاری کند */
+        const EV_KEYS = ['training','match','class','trophy','tour','meeting','ceremony','free','arrival'];
+        const EV_SRC = {
+          training:'assets/ev_training.webp', match:'assets/ev_match.webp',
+          class:'assets/ev_class.webp',       trophy:'assets/ev_trophy.webp',
+          tour:'assets/ev_tour.webp',         meeting:'assets/ev_meeting.webp',
+          ceremony:'assets/ev_ceremony.webp', free:'assets/ev_free.webp',
+          arrival:'assets/ev_arrival.webp'
+        };
+        const evPics = {};
         const [ballPic, panoPic, logoPic, bgPic] = await Promise.all([
           loadPic('assets/ball_3d.webp'), loadPic('assets/hero_cin_1.webp'),
-          loadPic('assets/puttclub_logo.webp'), loadPic('assets/story_bg.webp')
+          loadPic('assets/puttclub_logo.webp'), loadPic('assets/story_bg.webp'),
+          ...EV_KEYS.map(k => loadPic(EV_SRC[k]).then(p => { evPics[k] = p; }))
         ]);
+        /* نگاشت نوع رویداد → کلید تصویر. تا امروز همهٔ رویدادها تصویر توپ می‌گرفتند. */
+        const evThumb = e => {
+          const t = String((e && (e.kind || e.type || e.name)) || '');
+          const has = k => evPics[k] ? k : null;
+          if (/مسابق|تورنمنت|match/i.test(t))                 return evPics.match   || ballPic;
+          if (/تمرین|practice|drill/i.test(t))                  return evPics.training|| ballPic;
+          if (/کلاس|درس|آموزش|course|class|lesson/i.test(t))    return evPics.class   || ballPic;
+          if (/اهدای\s*جام|جام|trophy|cup/i.test(t))           return evPics.trophy  || ballPic;
+          if (/تور|tour|trip/i.test(t))                         return evPics.tour    || ballPic;
+          if (/جلسه|meeting|brief/i.test(t))                    return evPics.meeting || ballPic;
+          if (/مراسم|ceremony|افتتاح|اختتام/i.test(t))          return evPics.ceremony|| ballPic;
+          if (/آزاد|free|open\s*play/i.test(t))                 return evPics.free    || ballPic;
+          if (/ورود|arrival|ثبت\s*نام|check/i.test(t))          return evPics.arrival || ballPic;
+          /* نام رویداد ممکن است خودش نوع را بگوید: «تمرین ۱۰ پات کلاب» */
+          return ballPic;
+        };
 
         /* ── پالت v13 (استخراج‌شده از عکس مرجع و لوگو) ── */
         const C_LINE   = '#fff596';   // هستهٔ لبه
@@ -3264,7 +3300,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
             c.fillStyle = tg; c.fillRect(TCX - TR - 18, TCY - TR - 18, (TR + 18) * 2, (TR + 18) * 2);
           } catch (e) { c.fillStyle = 'rgba(198,163,74,.20)';
                         c.beginPath(); c.arc(TCX, TCY, TR + 18, 0, 7); c.fill(); }
-          circlePic(ballPic || panoPic, TCX, TCY, TR, true);
+          circlePic(evThumb(nx2) || panoPic, TCX, TCY, TR, true);
           c.save(); c.shadowColor = 'rgba(228,168,30,.8)'; c.shadowBlur = 14;
           c.beginPath(); c.arc(TCX, TCY, TR, 0, 7);
           c.strokeStyle = C_LINE2; c.lineWidth = 2; c.stroke(); c.restore();
@@ -3360,21 +3396,37 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
             rrect(x0, y0, CW, CH, 17); c.fillStyle = 'rgba(13,84,54,.96)'; c.fill();
             c.save(); c.shadowColor = 'rgba(255,245,150,.85)'; c.shadowBlur = 14;
             rrect(x0, y0, CW, CH, 17); c.strokeStyle = C_LINE; c.lineWidth = 2; c.stroke(); c.restore();
-            gradText(D.fa(dn), cx, cy + 7, '900', 31, '#fff8c8', '#e2c060', 'center', .6, 12);
-            c.beginPath(); c.arc(cx, cy + 24, 3.4, 0, 7);
-            c.fillStyle = 'rgba(150,240,190,.98)'; c.fill();
+            gradText(D.fa(dn), cx, cy + (hits.length ? 4 : 7), '900', 31, '#fff8c8', '#e2c060', 'center', .6, 12);
+            /* CAL_EVENT_MARK — نقطه فقط وقتی روز رویداد دارد (قبلاً همیشه بود و گمراه‌کننده) */
+            if (hits.length){
+              c.beginPath(); c.arc(cx, cy + 22, 3.6, 0, 7);
+              c.fillStyle = '#ffd964'; c.fill();
+              c.save(); c.shadowColor = 'rgba(255,217,100,.9)'; c.shadowBlur = 10;
+              c.beginPath(); c.arc(cx, cy + 22, 2.2, 0, 7);
+              c.fillStyle = '#fff8c8'; c.fill(); c.restore();
+            }
             continue;
           }
           rrect(x0, y0, CW, CH, 17);
-          c.fillStyle = 'rgba(255,250,236,.030)'; c.fill();
-          c.strokeStyle = hits.length ? 'rgba(226,184,52,.42)' : 'rgba(226,184,52,.11)';
-          c.lineWidth = hits.length ? 1.8 : 1; c.stroke();
+          c.fillStyle = hits.length ? 'rgba(226,184,52,.085)' : 'rgba(255,250,236,.030)'; c.fill();
+          /* CAL_EVENT_LINE — روزِ رویداد همان خط طلایی روشنِ «امروز» را می‌گیرد
+             تا با چشم دیده شود؛ روزهای بی‌رویداد همان حاشیهٔ محو قبلی. */
+          if (hits.length){
+            c.save(); c.shadowColor = 'rgba(255,224,130,.75)'; c.shadowBlur = 12;
+            c.strokeStyle = C_LINE2; c.lineWidth = 2; c.stroke(); c.restore();
+            c.strokeStyle = 'rgba(255,245,150,.35)'; c.lineWidth = 1; c.stroke();
+          } else {
+            c.strokeStyle = 'rgba(226,184,52,.11)'; c.lineWidth = 1; c.stroke();
+          }
           const isFri = (c2 === 6);
           txt(D.fa(dn), cx, cy + (hits.length ? 4 : 9), isFri ? '700' : '500', 27,
               isFri ? '#e2c884' : CREAM, 'center');
           if (hits.length){
-            c.beginPath(); c.arc(cx, cy + 22, 2.8, 0, 7);
-            c.fillStyle = '#e2b834'; c.fill();
+            c.beginPath(); c.arc(cx, cy + 22, 3.6, 0, 7);
+            c.fillStyle = '#ffd964'; c.fill();
+            c.save(); c.shadowColor = 'rgba(255,217,100,.9)'; c.shadowBlur = 10;
+            c.beginPath(); c.arc(cx, cy + 22, 2.2, 0, 7);
+            c.fillStyle = '#fff8c8'; c.fill(); c.restore();
           }
         }
 

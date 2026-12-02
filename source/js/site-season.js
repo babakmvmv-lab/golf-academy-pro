@@ -8,13 +8,32 @@
  const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const fa=n=>String(n==null?'':n).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
  const MONTHS=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+ /* MEDALS_V1 — جام برند روی سایت. medals.js در همین باندل است؛ اگر نبود، ایموجی.
+    نکته: این رشته فقط در HTML تزریق می‌شود، هیچ‌وقت در محتوای منتشرشده ذخیره نمی‌شود. */
+ const TR_ICON = (window.PC_MEDALS && PC_MEDALS.trophyHtml) ? PC_MEDALS.trophyHtml(1,'',26) : '<span class="ic">🏆</span>';
+ /* داده‌های منتشرشدهٔ قدیمی آیکن را به‌صورت HTML خام داشتند (مثلاً
+    '<span class="pc-trophy …">'). هر آیکن باید یا ایموجی کوتاه باشد یا کلید
+    'trophy'؛ هر رشتهٔ دیگر → جام برند. این کار هم دادهٔ کهنه را پاک می‌کند و
+    هم از چاپ تگ روی صفحه جلوگیری می‌کند. */
+ function iconOf(v){
+  const s=String(v==null?'':v).trim();
+  if(s==='trophy')return TR_ICON;
+  if(!s)return '📌';
+  if(s.indexOf('<')>=0){
+   /* تگ HTML: کلاس جام/مدال را از خودش بخوان */
+   if(/pc-trophy|trophy/.test(s))return TR_ICON;
+   return '🏆';
+  }
+  /* حداکثر دو کاراکتر = ایموجی؛ وگرنه زباله است */
+  return s.length<=4?s:'📌';
+ }
  let styled=false;
  function style(){
   if(styled)return;styled=true;
   const el=document.createElement('style');
   el.textContent=
   '.pc-pop{position:fixed;inset:0;z-index:120;direction:rtl;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,13,9,.72);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}'+
-  '.pc-pop .panel{width:min(640px,94vw);max-height:86vh;overflow:auto;border-radius:24px;border:1px solid rgba(201,162,75,.32);background:linear-gradient(180deg,#0a1712,#050d09);box-shadow:0 30px 90px -20px rgba(0,0,0,.75);padding:22px 22px 18px;color:#f2ecdd}'+
+  '.pc-pop .panel{width:min(640px,94vw);max-height:88vh;overflow:auto;border-radius:24px;border:1px solid rgba(201,162,75,.32);background:linear-gradient(180deg,#0a1712,#050d09);box-shadow:0 30px 90px -20px rgba(0,0,0,.75);padding:22px 22px 18px;color:#f2ecdd}'+
   '.pc-pop .panel.wide{width:min(760px,94vw)}'+
   '.pc-pop .hd{display:flex;align-items:flex-start;gap:12px;border-bottom:1px solid rgba(201,162,75,.16);padding-bottom:14px;margin-bottom:16px}'+
   '.pc-pop .hd .ic{font-size:26px;line-height:1.2}'+
@@ -24,9 +43,15 @@
   '.pc-story{margin-inline-start:auto;flex-shrink:0;display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:11.5px;font-weight:900;color:#fff;cursor:pointer;background:linear-gradient(135deg,#d62976,#fa7e1e);border:none;border-radius:999px;padding:7px 15px;box-shadow:0 6px 18px -6px rgba(214,41,118,.75);transition:transform .15s ease,box-shadow .15s ease}'+'.pc-story:hover{transform:translateY(-1px);box-shadow:0 9px 24px -6px rgba(250,126,30,.8)}'+'.pc-story:disabled{opacity:.65;cursor:progress;transform:none}'+'.pc-story svg{width:13px;height:13px;fill:currentColor}'+
   '.pc-pop .close{position:sticky;top:0;float:left;margin:0 0 0 4px;width:34px;height:34px;border-radius:12px;border:1px solid rgba(201,162,75,.3);background:rgba(5,13,9,.7);color:#e3c98f;font-size:17px;cursor:pointer;line-height:1}'+
   /* podium — same composition as the panel: 2nd | 1st | 3rd with medal, avatar, name, points, rank pill */
-  '.pc-podium{display:flex;align-items:flex-end;justify-content:center;gap:14px;padding:26px 6px 8px}'+
+  '.pc-podium{display:flex;align-items:flex-end;justify-content:center;gap:14px;padding:6px 6px 8px}'+
   '.pc-podium .step{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;flex:1;max-width:170px}'+
-  '.pc-podium .medal{font-size:26px}'+
+  '.pc-podium .medal .pc-medal{width:40px;height:40px}'+
+  /* MEDALS_V1 — .medal خودش <span class="pc-medal"> برند است؛ اندازهٔ ثابت می‌خواهد
+     وگرنه ارتفاعش از font-size می‌آید و صفر/بی‌تصویر می‌شود. */
+  /* نکته: font-size صفر نگذار — اندازهٔ .pc-medal با em است و صفر می‌شود (مدال نامرئی) */
+  '.pc-podium .medal{width:40px;height:40px;font-size:40px;line-height:0;flex:0 0 auto;'+
+  'background-size:contain;background-repeat:no-repeat;background-position:center;'+
+  'filter:drop-shadow(0 4px 10px rgba(0,0,0,.5))}'+
   '.pc-podium .avatar{width:58px;height:58px;border-radius:50%;object-fit:cover;border:3px solid #c9a24b55;background:#12271e}'+
   '.pc-podium .step.first .avatar{width:74px;height:74px;border-color:#d4af37}'+
   '.pc-podium .base{width:100%;border-radius:14px 14px 0 0;background:linear-gradient(180deg,rgba(201,162,75,.22),rgba(201,162,75,.05));border:1px solid rgba(201,162,75,.28);border-bottom:none;text-align:center;padding:10px 6px 12px}'+
@@ -267,8 +292,11 @@
    const visual=[top[2],top[0],top[1]];
    const cw=280,gap=36;
    const x0=(W-(cw*3+gap*2))/2;
-   const floor=1540;
-   const baseH=[300,520,390];
+   /* باند سکو: عنوان تا y≈500، فوتر از y≈1760. مدال+آواتار ≈۱۵۰px بالای
+      سکو بیرون می‌زند. با floor=1630 و ارتفاع‌های ۵۴۰/۸۶۰/۶۸۰:
+      محتوا ۶۲۰..۱۶۳۰ → فاصلهٔ بالا ۱۲۰ و پایین ۱۳۰ (متعادل). */
+   const floor=1630;
+   const baseH=[540,860,680];
    const medalCol=[['#f0c49a','#c67b3a','#8a4e1c'],['#ffe38a','#d4af37','#8c6e1d'],['#f4f7fb','#b8c2cc','#7d8792']];
    return Promise.all(visual.map((r,i)=>new Promise(res=>{
     if(!r){res(null);return;}
@@ -300,7 +328,9 @@
       try{c.drawImage(item.im,cx-ar,ay-ar,ar*2,ar*2);}catch(e){}
       c.restore();}
      c.beginPath();c.arc(cx,ay,ar+3,0,7);c.strokeStyle=ring;c.lineWidth=5;c.stroke();
-     const tTop=ay+ar+18,tBot=floor-22,mid=(tTop+tBot)/2;
+     /* متن را در «نیمهٔ بالاییِ» پایه بگذار تا با حجم پایینِ سکو گم نشود */
+     /* متن کمی بالاتر از مرکز پایه تا زیر آن هوا بماند */
+     const tTop=ay+ar+26,tBot=floor-22,mid=tTop+(tBot-tTop)*0.40+26;
      txt(r.name,cx,mid-28,'800',30,FG,'center',cw-28);
      txt(fa(r.pts||0)+' امتیاز',cx,mid+16,'800',26,GL);
      const pill=r.rankText||'';
@@ -309,26 +339,37 @@
      c.fillStyle=pc+'22';c.strokeStyle=pc+'88';c.lineWidth=2;
      rrect(px,py,pw,ph,14);c.fill();c.stroke();
      txt(pill,cx,py+28,'800',18,pc);
-     const my=ay-ar-48;
-     c.save();
-     c.shadowColor=mc[1];c.shadowBlur=18;
-     c.fillStyle=r.rank===1?'#c9a227':r.rank===2?'#8a949e':'#a45c28';
-     c.beginPath();c.moveTo(cx-8,my+8);c.lineTo(cx-28,my-36);c.lineTo(cx-2,my-4);c.closePath();c.fill();
-     c.beginPath();c.moveTo(cx+8,my+8);c.lineTo(cx+28,my-36);c.lineTo(cx+2,my-4);c.closePath();c.fill();
-     c.fillStyle=r.rank===1?'#e8d48a':r.rank===2?'#dfe6ee':'#e8b07a';
-     c.beginPath();c.moveTo(cx-6,my+6);c.lineTo(cx-18,my-28);c.lineTo(cx,my-2);c.closePath();c.fill();
-     c.beginPath();c.moveTo(cx+6,my+6);c.lineTo(cx+18,my-28);c.lineTo(cx,my-2);c.closePath();c.fill();
-     c.shadowBlur=22;
-     const mg=c.createRadialGradient(cx-8,my-10,3,cx,my,34);
-     mg.addColorStop(0,'#fff6d8');mg.addColorStop(.22,mc[0]);mg.addColorStop(.62,mc[1]);mg.addColorStop(1,mc[2]);
-     c.fillStyle=mg;
-     c.beginPath();c.arc(cx,my,32,0,7);c.fill();
-     c.shadowBlur=0;
-     c.lineWidth=4;c.strokeStyle='rgba(255,255,255,.55)';c.stroke();
-     c.beginPath();c.arc(cx,my,24,0,7);c.strokeStyle=mc[2];c.lineWidth=2.2;c.stroke();
-     c.beginPath();c.arc(cx,my,24,-0.9,0.35);c.strokeStyle='rgba(255,255,255,.45)';c.lineWidth=2;c.stroke();
-     c.restore();
-     txt(String(r.rank),cx,my+11,'900',28,r.rank===2?'#243040':'#2a1408');
+     /* MEDALS_V1 — مدال سه‌بعدی برند جای مثلث روبان + گرادیان دستی.
+        rank تصویر است، پس رنگ دیگر از medalCol محاسبه نمی‌شود. */
+     const my=ay-ar-50;
+     let drewMedal=false;
+     try{
+       /* چیدمان [۳،۱،۲] → i=0 رتبهٔ ۳، i=1 رتبهٔ ۱، i=2 رتبهٔ ۲
+          اگر داده خودش rank داشت، همان معتبر است. */
+       const rk = (+r.rank >= 1 && +r.rank <= 3) ? +r.rank : (i===1?1:(i===0?3:2));
+       drewMedal = PC_MEDALS.paint(c, rk, cx, my, 96, {shadow:true}) !== false;
+     }catch(e){ drewMedal=false; }
+     if(!drewMedal){
+       /* پشتیبان قدیمی — اگر تصویر آماده نبود */
+       c.save();
+       c.shadowColor=mc[1];c.shadowBlur=18;
+       c.fillStyle=r.rank===1?'#c9a227':r.rank===2?'#8a949e':'#a45c28';
+       c.beginPath();c.moveTo(cx-8,my+8);c.lineTo(cx-28,my-36);c.lineTo(cx-2,my-4);c.closePath();c.fill();
+       c.beginPath();c.moveTo(cx+8,my+8);c.lineTo(cx+28,my-36);c.lineTo(cx+2,my-4);c.closePath();c.fill();
+       c.fillStyle=r.rank===1?'#e8d48a':r.rank===2?'#dfe6ee':'#e8b07a';
+       c.beginPath();c.moveTo(cx-6,my+6);c.lineTo(cx-18,my-28);c.lineTo(cx,my-2);c.closePath();c.fill();
+       c.beginPath();c.moveTo(cx+6,my+6);c.lineTo(cx+18,my-28);c.lineTo(cx,my-2);c.closePath();c.fill();
+       c.shadowBlur=22;
+       const mg=c.createRadialGradient(cx-8,my-10,3,cx,my,34);
+       mg.addColorStop(0,'#fff6d8');mg.addColorStop(.22,mc[0]);mg.addColorStop(.62,mc[1]);mg.addColorStop(1,mc[2]);
+       c.fillStyle=mg;
+       c.beginPath();c.arc(cx,my,32,0,7);c.fill();
+       c.shadowBlur=0;
+       c.lineWidth=4;c.strokeStyle='rgba(255,255,255,.55)';c.stroke();
+       c.beginPath();c.arc(cx,my,24,0,7);c.strokeStyle=mc[2];c.lineWidth=2.2;c.stroke();
+       c.restore();
+       txt(String(r.rank),cx,my+11,'900',28,r.rank===2?'#243040':'#2a1408');
+     }
     });
    });
   });
@@ -342,7 +383,7 @@
   const d=settings().seasonPodium||{};
   const top=Array.isArray(d.top)?d.top.slice(0,3):[];
   const head='<button type="button" class="close" aria-label="بستن">×</button>'+
-   '<div class="hd"><span class="ic">🏆</span><div><h3>سکوی قهرمانی فصل</h3><div class="sub">فصل '+fa(d.seasonYear||1405)+' • '+fa(d.matchesHeld||0)+' مسابقه برگزارشده • '+fa(d.playersActive||0)+' بازیکن فعال</div></div>'+storyBtnHTML()+'</div>';
+   '<div class="hd">'+TR_ICON+'<div><h3>سکوی قهرمانی فصل</h3><div class="sub">فصل '+fa(d.seasonYear||1405)+' • '+fa(d.matchesHeld||0)+' مسابقه برگزارشده • '+fa(d.playersActive||0)+' بازیکن فعال</div></div>'+storyBtnHTML()+'</div>';
   let body;
   if(!top.length){
    body='<div class="empty">هنوز نتیجه‌ای برای فصل '+fa(d.seasonYear||1405)+' منتشر نشده است.<br>نتایج از پنل آکادمی منتشر می‌شود.</div>';
@@ -391,7 +432,7 @@
    const rows=events.filter(x=>+x.jm===mm+1);
    if(!rows.length)return'<div class="empty">رویدادی در ماه «'+MONTHS[mm]+'» ثبت نشده است.</div>';
    return rows.map(x=>'<div class="pc-calrow'+(x.past?' past':'')+'">'+
-    '<span class="pnm"><span>'+esc(x.icon||'📌')+'</span><span class="tx">'+esc(x.name||'رویداد')+' <span class="ckind">'+esc(x.kind||'')+'</span>'+(x.extra?'<span class="cex">'+esc(x.extra)+'</span>':'')+'</span></span>'+
+    '<span class="pnm"><span>'+iconOf(x.icon)+'</span><span class="tx">'+esc(x.name||'رویداد')+' <span class="ckind">'+esc(x.kind||'')+'</span>'+(x.extra?'<span class="cex">'+esc(x.extra)+'</span>':'')+'</span></span>'+
     '<span class="cd">'+fa(x.jd||'')+' '+MONTHS[mm]+'<span class="cst '+(x.past?'done':'soon')+'">'+(x.past?'✓ برگزار شد':'آینده')+'</span></span></div>').join('');
   };
   const root=shell(head+months+'<div data-pc-rows>'+rowsFor(month)+'</div><div class="note">رویدادهای برگزارشده و آینده، هر دو نمایش داده می‌شوند. تقویم از پنل آکادمی منتشر می‌شود.</div>',true);

@@ -3210,8 +3210,11 @@ const sp = $('#st-podium');
   function seasonCalendarEvents(){
     /* EVENT_TYPES_V2 — انواع رویداد تقویم (به‌درخواست کاربر: ورود، مسابقه، تمرین، کلاس،
        اهدای جام، تور، جلسه، مراسم، آزاد). «اردو» برای سازگاری با دادهٔ قدیمی مانده. */
-    const TYPE_ICON = { 'مسابقه':PC_MEDALS.trophyHtml(1,'',20), 'کلاس':'📚', 'تمرین':'🏌️', 'اردو':'🏕️',
-                        'اهدای جام':PC_MEDALS.trophyHtml(1,'',20), 'تور':'🗺️', 'جلسه':'👥', 'مراسم':'🎖️',
+    /* CAL_ICON_KEY_V1 — آیکن باید یک «کلید» باشد نه HTML؛ این مقدار در سایت عمومی
+       منتشر و با esc() رندر می‌شود، پس هر تگ داخلش به‌صورت متن خام چاپ می‌شد.
+       'trophy' = جام برند (پنل آن را به تصویر تبدیل می‌کند). */
+    const TYPE_ICON = { 'مسابقه':'trophy', 'کلاس':'📚', 'تمرین':'🏌️', 'اردو':'🏕️',
+                        'اهدای جام':'trophy', 'تور':'🗺️', 'جلسه':'👥', 'مراسم':'🎖️',
                         'آزاد':'⛳', 'ورود':'🚪' };
     const TYPES = ['ورود','مسابقه','تمرین','کلاس','اهدای جام','تور','جلسه','مراسم','آزاد','اردو'];
     const events = [];
@@ -3227,7 +3230,7 @@ const sp = $('#st-podium');
         ? `${D.fa(D.tourPlayCount ? D.tourPlayCount(t) : days.length)} روز مسابقه • ${D.fa(days.reduce((a, x) => a + x.holeIds.length, 0))} میدان • ${esc(D.COURSE_NAME[days[0].course] || '—')}`
         : `${esc(D.COURSE_NAME[t[3]]||'—')} • ${D.fa(t[4])} حفره`;
       ev({ d, end, name: t[1], type: 'مسابقه', col: t[2]===4?'purple':t[2]===1?'gold':t[2]===2?'green':'blue',
-           kind: 'مسابقه', icon: PC_MEDALS.trophyHtml(1,'',20), extra,
+           kind: 'مسابقه', icon: 'trophy', extra,
            timeFrom: (t.time || ''), timeTo: '', timeText: t.time ? String(t.time) : '' });
     });
     (window.Data.loadPrograms ? Data.loadPrograms() : []).forEach(p => {
@@ -3251,6 +3254,13 @@ const sp = $('#st-podium');
     });
     events.sort((a,b) => a.d - b.d);
     return events;
+  }
+
+  /* کلید آیکن تقویم → HTML برای پنل.
+     سایت عمومی همان کلید را می‌گیرد و ایموجی/تصویر خودش را نشان می‌دهد. */
+  function calIconHtml(key){
+    if (key === 'trophy') return PC_MEDALS.trophyHtml(1, '', 20);
+    return esc(key || '📌');
   }
 
   /* ═══════════ صفحه: تقویم ═══════════ */
@@ -3670,7 +3680,11 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
           /* متن رویداد — راست‌چین */
           const TX = 800;
           txt('رویداد بعدی', TX, 464, '500', 22, '#e2c884', 'right');
-          gradText((nx2.icon ? nx2.icon + ' ' : '') + (nx2.name || nx2.title || 'رویداد'), TX, 514, '900', 45, '#fff8c6', '#deb86e', 'right', .55, 15);
+          /* روی canvas کلید 'trophy' معنا ندارد؛ جام را تصویری می‌کشیم و بقیه ایموجی‌اند */
+          try {
+            if (nx2.icon === 'trophy') PC_MEDALS.paintTrophy(c, 1, TX - 14, 498, 40, { shadow: false });
+          } catch (e) {}
+          gradText((nx2.icon && nx2.icon !== 'trophy' ? nx2.icon + ' ' : '') + (nx2.name || nx2.title || 'رویداد'), TX, 514, '900', 45, '#fff8c6', '#deb86e', 'right', .55, 15);
           const dline = dateLine(nx2);
           txt(dline, TX, 572, '500', 24, '#e2eae2', 'right');
           /* آیکن ساعت برداری، سمت چپ خط تاریخ */
@@ -3814,11 +3828,11 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
             <div class="cal-ev-m">${MONTHS[j.mm-1]}</div>
           </div>
           <div class="cal-ev-body">
-            <b>${e.icon} ${esc(e.name)}</b>
+            <b>${calIconHtml(e.icon)} ${esc(e.name)}</b>
             <div class="cal-ev-sub">${e.type}${range}${e.timeText ? ' • 🕒 ' + esc(e.timeText) : ''}${e.extra ? ' — ' + e.extra : ''}</div>
             ${e.schedule ? `<div class="cal-ev-sch">${e.schedule.map(s => `<span>${esc(s.label)}</span>`).join('')}</div>` : ''}
           </div>
-          <span class="chip ${e.col}">${e.icon} ${e.kind}</span>
+          <span class="chip ${e.col}">${calIconHtml(e.icon)} ${e.kind}</span>
         </div>`;
       };
       future.slice(0, 60).forEach(e => rows.push(mk(e, false)));
@@ -3877,7 +3891,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
           for (let i=0;i<n;i++){ if (j0.dd + i === d) return true; }
           return false;
         });
-        const labels = dayEvs.map(e => `${e.icon} ${esc(e.name)}`);
+        const labels = dayEvs.map(e => `${calIconHtml(e.icon)} ${esc(e.name)}`);
         const isPhone = document.documentElement.classList.contains('phone-mode');
         let mini = '';
         if (dayEvs.length){
@@ -3889,10 +3903,10 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
               seen[e.kind].n++;
             });
             mini = `<div class="cal-ev-mini">${groups.slice(0,3).map(g =>
-              `<span class="cal-mini-ev ${g.kind}"><span class="cal-mini-ic">${g.icon}</span>${g.n>1?`<span class="cal-mini-cnt">${D.fa(g.n)}</span>`:''}</span>`
+              `<span class="cal-mini-ev ${g.kind}"><span class="cal-mini-ic">${calIconHtml(g.icon)}</span>${g.n>1?`<span class="cal-mini-cnt">${D.fa(g.n)}</span>`:''}</span>`
             ).join('')}${groups.length>3?'<span class="cal-mini-more">+'+D.fa(groups.length-3)+'</span>':''}</div>`;
           } else {
-            mini = `<div class="cal-ev-mini">${dayEvs.slice(0,3).map(e=>`<span class="cal-mini-ev ${e.kind}"><span class="cal-mini-ic">${e.icon}</span><span class="cal-mini-nm">${esc(e.name)}</span></span>`).join('')}${dayEvs.length>3?'<span class="cal-mini-more">+'+D.fa(dayEvs.length-3)+'</span>':''}</div>`;
+            mini = `<div class="cal-ev-mini">${dayEvs.slice(0,3).map(e=>`<span class="cal-mini-ev ${e.kind}"><span class="cal-mini-ic">${calIconHtml(e.icon)}</span><span class="cal-mini-nm">${esc(e.name)}</span></span>`).join('')}${dayEvs.length>3?'<span class="cal-mini-more">+'+D.fa(dayEvs.length-3)+'</span>':''}</div>`;
           }
         }
         html += `<div class="cal-cell ${dayEvs.length?'has-ev':''} ${isSelDay?'sel':''} ${isToday?'today':''} ${((dow+d-1)%7===6)?'fri':''}" title="${esc(labels.join(' • '))}">

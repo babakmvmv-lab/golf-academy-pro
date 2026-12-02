@@ -188,15 +188,22 @@
       '.pc-medal.gold{background-image:url(' + SRC.gold + ')}' +
       '.pc-medal.silver{background-image:url(' + SRC.silver + ')}' +
       '.pc-medal.bronze{background-image:url(' + SRC.bronze + ')}' +
-      '.pc-medal.lg{width:2.1em;height:2.1em;vertical-align:-.55em}' +
-      '.pc-medal.xl{width:3em;height:3em;vertical-align:-.7em}' +
-      '.pc-trophy{display:inline-block;background-size:contain;background-repeat:no-repeat;' +
-      'background-position:center bottom;filter:drop-shadow(0 6px 16px rgba(0,0,0,.5))}' +
+      '.pc-medal.lg{width:26px;height:26px;vertical-align:middle}' +
+      '.pc-medal.xl{width:40px;height:40px;vertical-align:middle}' +
+      '.pc-medal.sm{width:16px;height:16px;vertical-align:-3px}' +
+      '.pc-medal.disc{-webkit-mask-image:url("data:image/svg+xml;charset=utf8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\'%3E%3Ccircle cx=\'12\' cy=\'14.6\' r=\'7.3\' fill=\'%23fff\'/%3E%3C/svg%3E");' +
+      'mask-image:url("data:image/svg+xml;charset=utf8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\'%3E%3Ccircle cx=\'12\' cy=\'14.6\' r=\'7.3\' fill=\'%23fff\'/%3E%3C/svg%3E");' +
+      '-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;' +
+      '-webkit-mask-position:center;mask-position:center}' +
+      '.pc-trophy{display:inline-block;width:22px;height:28px;background-size:contain;' +
+      'background-repeat:no-repeat;background-position:center bottom;' +
+      'filter:drop-shadow(0 6px 16px rgba(0,0,0,.5))}' +
       '.pc-trophy.gold{background-image:url(' + TROPHY_SRC.gold + ')}' +
       '.pc-trophy.silver{background-image:url(' + TROPHY_SRC.silver + ')}' +
       '.pc-trophy.bronze{background-image:url(' + TROPHY_SRC.bronze + ')}' +
-      '.pc-star{display:inline-block;background-size:contain;background-repeat:no-repeat;' +
-      'background-position:center;filter:drop-shadow(0 2px 5px rgba(0,0,0,.5))}' +
+      '.pc-star{display:inline-block;width:1.42em;height:1.42em;vertical-align:-.38em;' +
+      'background-size:contain;background-repeat:no-repeat;background-position:center;' +
+      'filter:drop-shadow(0 2px 5px rgba(0,0,0,.5))}' +
       '.pc-star.gold{background-image:url(' + STAR_SRC.gold + ')}' +
       '.pc-star.silver{background-image:url(' + STAR_SRC.silver + ')}' +
       '.pc-star.bronze{background-image:url(' + STAR_SRC.bronze + ')}';
@@ -252,6 +259,9 @@
   });
 
   if (typeof document !== 'undefined') {
+    /* هر صفحه‌ای که medals.js را دارد باید استایل را هم داشته باشد؛
+       سایت عمومی style.css پنل را بار نمی‌کند (باگ: مدال‌ها بی‌تصویر می‌شدند). */
+    try { ensureStyle(); } catch (e) {}
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', preload, { once: true });
     else preload();
   }

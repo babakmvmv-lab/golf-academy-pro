@@ -351,9 +351,10 @@ img.anim{transition:transform .5s}
 .podium .step .medal{font-size:0;line-height:0;width:44px;height:44px;margin:0 auto 2px;
   background-size:contain;background-repeat:no-repeat;background-position:center;
   filter:drop-shadow(0 4px 10px rgba(0,0,0,.5));animation:float 4s ease-in-out infinite}
-.podium .step:nth-child(1) .medal{background-image:url(../assets/medal_gold.webp)}
-.podium .step:nth-child(2) .medal{background-image:url(../assets/medal_silver.webp)}
-.podium .step:nth-child(3) .medal{background-image:url(../assets/medal_bronze.webp)}
+/* رنگ مدال از رتبهٔ هر پله می‌آید، نه از ترتیب DOM (چیدمان سکو ۳،۱،۲ است) */
+.podium .medal[data-rank="1"]{background-image:url(../assets/medal_gold.webp)}
+.podium .medal[data-rank="2"]{background-image:url(../assets/medal_silver.webp)}
+.podium .medal[data-rank="3"]{background-image:url(../assets/medal_bronze.webp)}
 /* جام‌ها */
 .pc-trophy{display:inline-block;background-size:contain;background-repeat:no-repeat;
   background-position:center bottom;filter:drop-shadow(0 6px 16px rgba(0,0,0,.5))}

@@ -845,7 +845,7 @@
             if (!r) return '';
             const hs = [1,0,2].indexOf(k) === 1 ? 100 : [1,0,2].indexOf(k) === 0 ? 62 : 40;
             return `<div class="step">
-              <div class="medal">${PC_MEDALS.html(k + 1)}</div>
+              <div class="medal" data-rank="${k + 1}" style="background-image:url(${PC_MEDALS.SRC[PC_MEDALS.key(k + 1)]})"></div>
               <img src="${avatar(r.pid)}" class="avatar" style="border-color:${r.colorHex}" alt="">
               <div class="base ${k===1?'h2':k===2?'h3':''}" style="height:${hs+46}px">
                 <div class="pname">${esc(r.name)}</div>
@@ -3184,7 +3184,7 @@ const sp = $('#st-podium');
             if (!r) return '';
             const hs = k===0?70:46;
             return `<div class="step">
-              <div class="medal">${PC_MEDALS.html(k + 1)}</div>
+              <div class="medal" data-rank="${k + 1}" style="background-image:url(${PC_MEDALS.SRC[PC_MEDALS.key(k + 1)]})"></div>
               <img src="${avatar(r.pid)}" class="avatar" style="border-color:${r.colorHex}">
               <div class="base ${k===1?'h2':k===2?'h3':''}" style="height:${hs}px">
                 <div class="pname">${esc(r.name)}</div><div class="ppts">${D.faNum(r.pts,0)}</div>

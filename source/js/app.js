@@ -2772,7 +2772,7 @@ const sp = $('#st-podium');
   function pageMatch(){
     const v = $('#view');
     if (!MGMT.getSettings().chMatch){
-      v.innerHTML = `<div class="glass" style="padding:30px;text-align:center;color:var(--muted)">🥇 ${esc(L('nav.match','فرماندهی مسابقه'))} غیرفعال است — از «${esc(L('nav.settings','تنظیمات نمایش'))}» فعال کنید</div>`;
+      v.innerHTML = `<div class="glass" style="padding:30px;text-align:center;color:var(--muted)">${PC_MEDALS.html(1,'disc')} ${esc(L('nav.match','فرماندهی مسابقه'))} غیرفعال است — از «${esc(L('nav.settings','تنظیمات نمایش'))}» فعال کنید</div>`;
       return;
     }
     const t = S.tournaments.find(x => x[0] === matchSel) || S.tournaments[0];
@@ -2801,7 +2801,7 @@ const sp = $('#st-podium');
     Object.entries(diff).forEach(([h, d]) => { if (!hardest || d > hardest.d) hardest = { h: +h, d }; });
     v.innerHTML = `
     <div class="toolbar">
-      <span class="lbl">🥇 مسابقه:</span>
+      <span class="lbl">${PC_MEDALS.html(1,'disc')} مسابقه:</span>
       <select class="sel" id="mt-sel">${S.tournaments.map(x => `<option value="${x[0]}" ${x[0]===matchSel?'selected':''}>${esc(x[1])}</option>`).join('')}</select>
       ${D.isMiniTour && D.isMiniTour(t) ? '' : `<span class="chip gold">⛳ ${esc(D.COURSE_NAME[t[3]])}</span>`}
       <span class="chip blue">${D.isMultiDay && D.isMultiDay(t) ? D.fa(D.tourPlayCount(t)) + ' روز مسابقه' : D.fa(t[4]) + ' حفره'}</span>
@@ -3168,7 +3168,7 @@ const sp = $('#st-podium');
     <div data-acc="records.champs" class="grid cols-4" id="rec-champs" style="margin-bottom:18px"></div>
     <div class="grid cols-3">
       <div data-acc="records.best" class="glass tilt" style="grid-column:span 2">
-        <div class="card-head"><span class="ic">🏅</span><h3>بهترین دورهای فصل</h3><span class="tag">Best Rounds</span></div>
+        <div class="card-head"><span class="ic" style="display:inline-flex;align-items:center;justify-content:center">${PC_MEDALS.html(1,'lg')}</span><h3>بهترین دورهای فصل</h3><span class="tag">Best Rounds</span></div>
         <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>بازیکن</th><th>مسابقه</th><th>مجموع</th><th>در برابر پار</th></tr></thead><tbody>
         ${A.BEST_ROUNDS.slice(0,12).map((r,i) => `<tr class="${i===0?'top1':i===1?'top2':i===2?'top3':''}">
           <td>${medal(i+1)} ${D.fa(i+1)}</td><td><b>${esc(r.name)}</b></td><td style="color:var(--muted)">${esc(r.tour)}</td>
@@ -3209,8 +3209,8 @@ const sp = $('#st-podium');
   function seasonCalendarEvents(){
     /* EVENT_TYPES_V2 — انواع رویداد تقویم (به‌درخواست کاربر: ورود، مسابقه، تمرین، کلاس،
        اهدای جام، تور، جلسه، مراسم، آزاد). «اردو» برای سازگاری با دادهٔ قدیمی مانده. */
-    const TYPE_ICON = { 'مسابقه':'🏆', 'کلاس':'📚', 'تمرین':'🏌️', 'اردو':'🏕️',
-                        'اهدای جام':'🏆', 'تور':'🗺️', 'جلسه':'👥', 'مراسم':'🎖️',
+    const TYPE_ICON = { 'مسابقه':PC_MEDALS.trophyHtml(1,'',20), 'کلاس':'📚', 'تمرین':'🏌️', 'اردو':'🏕️',
+                        'اهدای جام':PC_MEDALS.trophyHtml(1,'',20), 'تور':'🗺️', 'جلسه':'👥', 'مراسم':'🎖️',
                         'آزاد':'⛳', 'ورود':'🚪' };
     const TYPES = ['ورود','مسابقه','تمرین','کلاس','اهدای جام','تور','جلسه','مراسم','آزاد','اردو'];
     const events = [];
@@ -3226,7 +3226,7 @@ const sp = $('#st-podium');
         ? `${D.fa(D.tourPlayCount ? D.tourPlayCount(t) : days.length)} روز مسابقه • ${D.fa(days.reduce((a, x) => a + x.holeIds.length, 0))} میدان • ${esc(D.COURSE_NAME[days[0].course] || '—')}`
         : `${esc(D.COURSE_NAME[t[3]]||'—')} • ${D.fa(t[4])} حفره`;
       ev({ d, end, name: t[1], type: 'مسابقه', col: t[2]===4?'purple':t[2]===1?'gold':t[2]===2?'green':'blue',
-           kind: 'مسابقه', icon: '🏆', extra,
+           kind: 'مسابقه', icon: PC_MEDALS.trophyHtml(1,'',20), extra,
            timeFrom: (t.time || ''), timeTo: '', timeText: t.time ? String(t.time) : '' });
     });
     (window.Data.loadPrograms ? Data.loadPrograms() : []).forEach(p => {
@@ -3260,8 +3260,8 @@ const sp = $('#st-podium');
     const WD = (D.CAL_WD_SHORT && D.CAL_WD_SHORT.length === 7) ? D.CAL_WD_SHORT : ['ش','ی','د','س','چ','پ','ج'];
     /* EVENT_TYPES_V2 — انواع رویداد تقویم (به‌درخواست کاربر: ورود، مسابقه، تمرین، کلاس،
        اهدای جام، تور، جلسه، مراسم، آزاد). «اردو» برای سازگاری با دادهٔ قدیمی مانده. */
-    const TYPE_ICON = { 'مسابقه':'🏆', 'کلاس':'📚', 'تمرین':'🏌️', 'اردو':'🏕️',
-                        'اهدای جام':'🏆', 'تور':'🗺️', 'جلسه':'👥', 'مراسم':'🎖️',
+    const TYPE_ICON = { 'مسابقه':PC_MEDALS.trophyHtml(1,'',20), 'کلاس':'📚', 'تمرین':'🏌️', 'اردو':'🏕️',
+                        'اهدای جام':PC_MEDALS.trophyHtml(1,'',20), 'تور':'🗺️', 'جلسه':'👥', 'مراسم':'🎖️',
                         'آزاد':'⛳', 'ورود':'🚪' };
     const TYPES = ['ورود','مسابقه','تمرین','کلاس','اهدای جام','تور','جلسه','مراسم','آزاد','اردو'];
 
@@ -4343,7 +4343,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
     { id:'post2k',   ic:'🎥', title:'پست / ریلز اینستاگرام — ویدیو با ۲۰۰۰+ بازدید', amount:50, desc:'ویدیو بالای ۲۰۰۰ بازدید با تگ آکادمی', every:1 },
     { id:'refer',    ic:'🤝', title:'معرفی عضو جدید به آکادمی', amount:50, desc:'نام عضو معرفی‌شده را در توضیح درخواست بنویسید', every:0 },
     { id:'practice', ic:'🏌️', title:'حضور در تمرین هفتگی پنجشنبه', amount:5, desc:'حضور کامل در جلسهٔ تمرین گروهی آکادمی', every:1 },
-    { id:'enter',    ic:'🏆', title:'شرکت در مسابقهٔ ماهانه', amount:5, desc:'شرکت در هر مسابقهٔ رسمی فصل', every:0 },
+    { id:'enter',    ic:PC_MEDALS.html(1), title:'شرکت در مسابقهٔ ماهانه', amount:5, desc:'شرکت در هر مسابقهٔ رسمی فصل', every:0 },
   ];
   const COIN_AUTO = [
     { lvl:1, rank:1, amount:20, label:'قهرمان مسابقهٔ سطح ۱' },

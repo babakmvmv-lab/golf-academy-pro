@@ -280,97 +280,199 @@
   fr.then(startDraw,startDraw);
  }
  /* نقاشی سکو — دقیقاً چیدمان پنل: چپ ۳، وسط ۱، راست ۲ */
+ /* سکوی قهرمانی استوری — PORT پنل (app.js STORY_PODIUM_V13) تا هر دو خروجی یکی باشند:
+    نوار اطلاعات فصل، پله‌های مات+شیشه، مدال برند، امتیاز بزرگ، سه ستون آمار.
+    تفاوت عمدی فقط در منبع داده است (snapshot منتشرشده) نه در طراحی. */
  function podiumStory(btn,d,top){
-  igStory(btn,'استوری-سکوی-قهرمانی.png',({W,H,GOLD,GL,FG,MUT,rrect,txt,c})=>{
-   txt('سکوی قهرمانی فصل',W/2,440,'700',30,MUT);
-   /* MEDALS_V1 — جام واقعی جای ایموجی، کنار همان عنوان */
+  igStory(btn,'استوری-سکوی-قهرمانی.png',({W,H,GOLD,GL,FG,MUT,F,rrect,txt,c})=>{
+   const V13=window.STORY_V13;
+   const C={LINE:'#fff596',LINE2:'#facd52',RULE:'#e2b834',TXT_TOP:'#fce89e',TXT_BOT:'#ccac52',CREAM:'#f0e8d6'};
+   /* متن گرادیان + هاله — عیناً همان gradText پنل */
+   const gradText=(t2,x,y,w2,px,topC,botC,align,glowA,glowR)=>{
+    t2=String(t2==null?'':t2);F(w2,px);
+    try{c.textAlign=align||'center';}catch(e){}
+    try{c.textBaseline='alphabetic';}catch(e){}
+    try{c.direction='rtl';}catch(e){}
+    try{t2=t2.replace(/[\u06F0-\u06F9]+/g,m=>'\u2066'+m+'\u2069');}catch(e){}
+    let asc=px*.8,desc=px*.2;
+    try{const m=c.measureText(t2);
+        if(m&&isFinite(m.actualBoundingBoxAscent))asc=m.actualBoundingBoxAscent||asc;
+        if(m&&isFinite(m.actualBoundingBoxDescent))desc=m.actualBoundingBoxDescent||desc;}catch(e){}
+    let paint=topC;
+    try{const lg2=c.createLinearGradient(0,y-asc,0,y+desc);lg2.addColorStop(0,topC);lg2.addColorStop(1,botC);paint=lg2;}
+    catch(e){paint=topC;}
+    if(glowR){
+     try{c.save();c.shadowColor='rgba(228,168,30,'+(glowA==null?.85:glowA)+')';c.shadowBlur=glowR;
+         c.fillStyle=paint;c.fillText(t2,x,y);c.restore();}
+     catch(e){try{c.restore();}catch(e2){}}
+    }
+    try{c.fillStyle=paint;c.fillText(t2,x,y);}
+    catch(e){c.fillStyle=GL;c.fillText(t2,x,y);}
+   };
+   const glassBox=(x0,y0,x1,y1,r)=>{
+    if(V13){try{return V13.glass(c,rrect,x0,y0,x1,y1,r);}catch(e){}}
+    rrect(x0,y0,x1-x0,y1-y0,r);c.fillStyle='rgba(3,15,9,.92)';c.fill();
+    c.strokeStyle=C.LINE2;c.lineWidth=2;c.stroke();
+   };
+   const goldRule=(x0,x1,y,th)=>{
+    if(V13){try{return V13.rule(c,x0,x1,y,th);}catch(e){}}
+    c.fillStyle=C.RULE;c.fillRect(x0,y,x1-x0,th);
+   };
+
+   /* ── عنوان ── */
+   gradText('سکوی قهرمانی فصل',W/2,452,'800',42,C.TXT_TOP,C.TXT_BOT,'center',.55,15);
    try{
-     const tw=(c.measureText('سکوی قهرمانی فصل').width)||240;
-     PC_MEDALS.paintTrophy(c,1,W/2+tw/2+30,428,56,{shadow:true});
+     F('800',42);
+     const tw=c.measureText('سکوی قهرمانی فصل').width||420;
+     const gx=W/2+tw/2+40;
+     if(gx<W-70)PC_MEDALS.paintTrophy(c,1,gx,436,62,{shadow:true});
    }catch(e){}
-   txt('FedEx Style  •  '+fa(d.seasonYear||1405),W/2,486,'500',22,'rgba(212,175,55,.7)');
+   goldRule(292,788,484,2);
+   gradText('FedEx Style  •  '+fa(d.seasonYear||1405),W/2,528,'500',25,'#f4da82','#c4a040','center',.40,9);
+
+   /* ── نوار اطلاعات فصل ── */
+   try{
+     const SX0=108,SY0=596,SX1=W-108,SY1=712;
+     glassBox(SX0,SY0,SX1,SY1,26);
+     const held=+d.matchesHeld||0;
+     const act=+d.playersActive||0;
+     const itemsF=[
+       ['🏌️','مسابقهٔ فصل',fa(held),false],
+       ['👥','بازیکن فعال',fa(act),false],
+       ['','سکوی برتر',fa(top.filter(Boolean).length),true]
+     ];
+     itemsF.forEach((it,k)=>{
+       const cxk=SX0+(SX1-SX0)*(0.17+k*0.33);
+       let drewImg=false;
+       if(it[3]){try{drewImg=PC_MEDALS.paintTrophy(c,1,cxk,SY0+52,46,{shadow:false})!==false;}catch(e){drewImg=false;}}
+       if(!drewImg){
+         try{F('400',34);c.textAlign='center';c.fillStyle='#fff';c.fillText(it[0],cxk,SY0+46);}
+         catch(e){txt(it[0],cxk,SY0+44,'400',30,'#f0e8d6');}
+       }
+       gradText(it[2],cxk,SY0+84,'900',32,C.TXT_TOP,C.TXT_BOT,'center',.35,8);
+       txt(it[1],cxk,SY0+108,'500',18,'#b9a97f','center');
+     });
+   }catch(e){}
+
    const visual=[top[2],top[0],top[1]];
-   const cw=280,gap=36;
+   const cw=300,gap=26;
    const x0=(W-(cw*3+gap*2))/2;
-   /* باند سکو: عنوان تا y≈500، فوتر از y≈1760. مدال+آواتار ≈۱۵۰px بالای
-      سکو بیرون می‌زند. با floor=1630 و ارتفاع‌های ۵۴۰/۸۶۰/۶۸۰:
-      محتوا ۶۲۰..۱۶۳۰ → فاصلهٔ بالا ۱۲۰ و پایین ۱۳۰ (متعادل). */
-   const floor=1630;
-   const baseH=[540,860,680];
+   const FLOOR=1600;
+   const HTS=[440,700,580];                       /* ارتفاع پله: ۳،۱،۲ */
    const medalCol=[['#f0c49a','#c67b3a','#8a4e1c'],['#ffe38a','#d4af37','#8c6e1d'],['#f4f7fb','#b8c2cc','#7d8792']];
+   const medalIcon=[3,1,2];
+
    return Promise.all(visual.map((r,i)=>new Promise(res=>{
-    if(!r){res(null);return;}
-    const im=new Image();
-    im.onload=()=>res({r,im,i});
-    im.onerror=()=>res({r,im:null,i});
-    im.src=r.avatar||'';
+     if(!r){res(null);return;}
+     const im=new Image();
+     im.onload=()=>res({r,im,i});
+     im.onerror=()=>res({r,im:null,i});
+     im.src=r.avatar||'';
+     setTimeout(()=>res({r,im:null,i}),2500);
    }))).then(rows=>{
-    rows.forEach(item=>{
-     if(!item||!item.r)return;
-     const r=item.r,i=item.i;
-     const x=x0+i*(cw+gap);
-     const bh=baseH[i];
-     const by=floor-bh;
-     const cx=x+cw/2;
-     const mc=medalCol[i];
-     const ring=r.rankColor||mc[1];
-     const ar=58,ay=by;
-     const g=c.createLinearGradient(x,by,x,floor);
-     if(r.rank===1){g.addColorStop(0,'rgba(212,175,55,.42)');g.addColorStop(1,'rgba(11,15,20,.72)');}
-     else if(r.rank===2){g.addColorStop(0,'rgba(192,192,192,.36)');g.addColorStop(1,'rgba(11,15,20,.72)');}
-     else{g.addColorStop(0,'rgba(205,127,50,.34)');g.addColorStop(1,'rgba(11,15,20,.72)');}
-     c.fillStyle=g;
-     c.strokeStyle=r.rank===1?'rgba(212,175,55,.75)':r.rank===2?'rgba(192,192,192,.5)':'rgba(205,127,50,.5)';
-     c.lineWidth=r.rank===1?3:2;
-     rrect(x,by,cw,bh,18);c.fill();c.stroke();
-     c.beginPath();c.arc(cx,ay,ar+6,0,7);c.fillStyle='#0b0f14';c.fill();
-     if(item.im){c.save();c.beginPath();c.arc(cx,ay,ar,0,7);c.clip();
-      try{c.drawImage(item.im,cx-ar,ay-ar,ar*2,ar*2);}catch(e){}
-      c.restore();}
-     c.beginPath();c.arc(cx,ay,ar+3,0,7);c.strokeStyle=ring;c.lineWidth=5;c.stroke();
-     /* متن را در «نیمهٔ بالاییِ» پایه بگذار تا با حجم پایینِ سکو گم نشود */
-     /* متن کمی بالاتر از مرکز پایه تا زیر آن هوا بماند */
-     const tTop=ay+ar+26,tBot=floor-22,mid=tTop+(tBot-tTop)*0.40+26;
-     txt(r.name,cx,mid-28,'800',30,FG,'center',cw-28);
-     txt(fa(r.pts||0)+' امتیاز',cx,mid+16,'800',26,GL);
-     const pill=r.rankText||'';
-     const pc=r.rankColor||GOLD;
-     const pw=136,ph=40,px=cx-pw/2,py=mid+36;
-     c.fillStyle=pc+'22';c.strokeStyle=pc+'88';c.lineWidth=2;
-     rrect(px,py,pw,ph,14);c.fill();c.stroke();
-     txt(pill,cx,py+28,'800',18,pc);
-     /* MEDALS_V1 — مدال سه‌بعدی برند جای مثلث روبان + گرادیان دستی.
-        rank تصویر است، پس رنگ دیگر از medalCol محاسبه نمی‌شود. */
-     const my=ay-ar-50;
-     let drewMedal=false;
-     try{
-       /* چیدمان [۳،۱،۲] → i=0 رتبهٔ ۳، i=1 رتبهٔ ۱، i=2 رتبهٔ ۲
-          اگر داده خودش rank داشت، همان معتبر است. */
-       const rk = (+r.rank >= 1 && +r.rank <= 3) ? +r.rank : (i===1?1:(i===0?3:2));
-       drewMedal = PC_MEDALS.paint(c, rk, cx, my, 96, {shadow:true}) !== false;
-     }catch(e){ drewMedal=false; }
-     if(!drewMedal){
-       /* پشتیبان قدیمی — اگر تصویر آماده نبود */
-       c.save();
-       c.shadowColor=mc[1];c.shadowBlur=18;
-       c.fillStyle=r.rank===1?'#c9a227':r.rank===2?'#8a949e':'#a45c28';
-       c.beginPath();c.moveTo(cx-8,my+8);c.lineTo(cx-28,my-36);c.lineTo(cx-2,my-4);c.closePath();c.fill();
-       c.beginPath();c.moveTo(cx+8,my+8);c.lineTo(cx+28,my-36);c.lineTo(cx+2,my-4);c.closePath();c.fill();
-       c.fillStyle=r.rank===1?'#e8d48a':r.rank===2?'#dfe6ee':'#e8b07a';
-       c.beginPath();c.moveTo(cx-6,my+6);c.lineTo(cx-18,my-28);c.lineTo(cx,my-2);c.closePath();c.fill();
-       c.beginPath();c.moveTo(cx+6,my+6);c.lineTo(cx+18,my-28);c.lineTo(cx,my-2);c.closePath();c.fill();
-       c.shadowBlur=22;
-       const mg=c.createRadialGradient(cx-8,my-10,3,cx,my,34);
-       mg.addColorStop(0,'#fff6d8');mg.addColorStop(.22,mc[0]);mg.addColorStop(.62,mc[1]);mg.addColorStop(1,mc[2]);
-       c.fillStyle=mg;
-       c.beginPath();c.arc(cx,my,32,0,7);c.fill();
-       c.shadowBlur=0;
-       c.lineWidth=4;c.strokeStyle='rgba(255,255,255,.55)';c.stroke();
-       c.beginPath();c.arc(cx,my,24,0,7);c.strokeStyle=mc[2];c.lineWidth=2.2;c.stroke();
-       c.restore();
-       txt(String(r.rank),cx,my+11,'900',28,r.rank===2?'#243040':'#2a1408');
-     }
-    });
+     /* ۱) پله‌ها — از بلندترین به کوتاه تا هم‌پوشانی درست باشد */
+     [1,2,0].forEach(i=>{
+       const item=rows[i];
+       if(!item||!item.r)return;
+       const r=item.r;
+       const x=x0+i*(cw+gap);
+       const bh=HTS[i];
+       const by=FLOOR-bh;
+       /* بدنهٔ مات، بعد شیشه رویش */
+       try{
+         const solid=c.createLinearGradient(0,by,0,FLOOR);
+         solid.addColorStop(0,'#0b2418');solid.addColorStop(.55,'#071a11');solid.addColorStop(1,'#040f09');
+         rrect(x,by,cw,bh,24);c.fillStyle=solid;c.fill();
+       }catch(e){rrect(x,by,cw,bh,24);c.fillStyle='#06170e';c.fill();}
+       glassBox(x,by,x+cw,FLOOR,24);
+       /* ته‌رنگ رتبه */
+       try{
+         c.save();rrect(x,by,cw,bh,24);c.clip();
+         const tg2=c.createLinearGradient(0,by,0,FLOOR);
+         if(r.rank===1){tg2.addColorStop(0,'rgba(226,184,52,.26)');tg2.addColorStop(1,'rgba(226,184,52,.02)');}
+         else if(r.rank===2){tg2.addColorStop(0,'rgba(200,208,218,.20)');tg2.addColorStop(1,'rgba(200,208,218,.02)');}
+         else{tg2.addColorStop(0,'rgba(200,124,60,.22)');tg2.addColorStop(1,'rgba(200,124,60,.02)');}
+         c.fillStyle=tg2;c.fillRect(x,by,cw,bh);c.restore();
+       }catch(e){try{c.restore();}catch(e2){}}
+     });
+
+     /* ۲) آواتار + حلقه + مدال + متن */
+     rows.forEach(item=>{
+       if(!item||!item.r)return;
+       const r=item.r,i=item.i;
+       const x=x0+i*(cw+gap);
+       const bh=HTS[i];
+       const by=FLOOR-bh;
+       const cx=x+cw/2;
+       const mc=medalCol[i];
+       const ring=r.rankColor||mc[1];
+       const ar=64,ay=by;
+
+       /* هالهٔ پشت آواتار */
+       try{
+         const halo=c.createRadialGradient(cx,ay,0,cx,ay,ar*2);
+         halo.addColorStop(0,'rgba(198,163,74,.40)');halo.addColorStop(1,'rgba(198,163,74,0)');
+         c.fillStyle=halo;c.fillRect(cx-ar*2,ay-ar*2,ar*4,ar*4);
+       }catch(e){}
+       c.beginPath();c.arc(cx,ay,ar+8,0,7);c.fillStyle='#061009';c.fill();
+       if(item.im){
+         c.save();c.beginPath();c.arc(cx,ay,ar,0,7);c.clip();
+         try{c.drawImage(item.im,cx-ar,ay-ar,ar*2,ar*2);}catch(e){}
+         c.restore();
+       }else{
+         c.save();c.beginPath();c.arc(cx,ay,ar,0,7);c.clip();
+         c.fillStyle='#0d2418';c.fillRect(cx-ar,ay-ar,ar*2,ar*2);
+         gradText(String(r.name||'؟').trim().charAt(0),cx,ay+22,'900',58,C.TXT_TOP,C.TXT_BOT,'center',.4,10);
+         c.restore();
+       }
+       c.beginPath();c.arc(cx,ay,ar+5,0,7);c.strokeStyle=ring;c.lineWidth=5;c.stroke();
+
+       /* مدال برند */
+       const my=ay-ar-44;
+       try{PC_MEDALS.paint(c,r.rank,cx,my,84,{shadow:true});}
+       catch(e){gradText(medalIcon[i],cx,my+12,'900',30,C.TXT_TOP,C.TXT_BOT,'center',0,0);}
+
+       /* چیدمان نسبی به ارتفاع پله */
+       const tTop=ay+ar+26;
+       const avail=Math.max(180,FLOOR-tTop);
+       const at=f=>tTop+avail*f;
+
+       gradText(r.name,cx,at(0.11),'800',34,C.CREAM,'#cfc4a8','center',.35,9);
+       gradText(fa(r.pts||0),cx,at(0.32),'900',76,C.TXT_TOP,C.TXT_BOT,'center',.55,18);
+       gradText('امتیاز فصل',cx,at(0.38),'500',23,'#d9c9a4','center',0,0);
+       /* پیل رتبه */
+       const pillC=r.rankColor||mc[1];
+       const pillTxt=r.rankText||('رتبهٔ '+fa(r.rank));
+       try{
+         const pw=Math.min(cw-44,172),ph=40,pcy=at(0.50);
+         c.fillStyle=pillC+'33';c.strokeStyle=pillC+'aa';c.lineWidth=2;
+         rrect(cx-pw/2,pcy-ph/2,pw,ph,20);c.fill();c.stroke();
+         txt(pillTxt,cx,pcy+8,'800',20,pillC,'center',pw-16);
+       }catch(e){}
+       /* سه ستون آمار — اگر هیچ‌کدام منتشر نشده باشد، بلوک کامل (خط + ستون‌ها)
+          پنهان می‌شود تا کارت با سه خط تیرهٔ خالی دیده نشود. به‌محض اینکه پنل
+          snapshot تازه را با آمار منتشر کند، همین بلوک خودش برمی‌گردد. */
+       const hasStats=(r.matches!=null||r.win!=null||r.avg!=null);
+       if(hasStats){
+         const syTop=at(0.62);
+         try{
+           c.strokeStyle='rgba(226,184,52,.28)';c.lineWidth=2;
+           c.beginPath();c.moveTo(x+26,syTop);c.lineTo(x+cw-26,syTop);c.stroke();
+         }catch(e){}
+         const nOr=v=>(v==null?'—':fa(v));
+         [['مسابقه',nOr(r.matches)],['برد',nOr(r.win)],['میانگین',nOr(r.avg)]].forEach((st,k)=>{
+           const sx2=x+cw*(0.17+k*0.33);
+           gradText(st[1],sx2,at(0.78),'800',30,C.TXT_TOP,C.TXT_BOT,'center',.22,0);
+           txt(st[0],sx2,at(0.87),'500',18,'#b9a97f','center');
+         });
+       }
+       /* شمارهٔ بزرگ پله در گوشه — در نبود آمار کمرنگ‌تر تا تنها نماند */
+       try{
+         c.save();c.globalAlpha=hasStats?.13:.075;
+         txt(fa(r.rank),x+cw-44,FLOOR-30,'900',96,mc[1],'center');
+         c.restore();
+       }catch(e){try{c.restore();}catch(e2){}}
+     });
    });
   });
  }
@@ -452,6 +554,8 @@
   if(e.stopImmediatePropagation)e.stopImmediatePropagation();
   if(b.dataset.seasonPopup==='calendar')openCalendar();else openPodium();
  },true);
+ /* تست‌پذیری: خروجی استوری بدون باز کردن پاپ‌آپ قابل ساخت باشد (مثل APP._test پنل) */
+ try{window.PC_SEASON_TEST={podiumStory,openPodium};}catch(e){}
  /* Fresh publish while a popup is open → rebuild it on next open (just close). */
  if(api.subscribe)api.subscribe(()=>{close();});
 })();

@@ -272,7 +272,18 @@ for _name in ('medal_gold','medal_silver','medal_bronze',
     _medals_js = _medals_js.replace("assets/%s.webp" % _name, _uri)
     print(f'  inlined {_name}.webp ({_f.stat().st_size//1024} KB)')
 
-script+='\n'+(ROOT/'source/js/site-img.js').read_text()+'\n'+_medals_js+'\n'+(ROOT/'source/js/site-season.js').read_text()+'\n'+(ROOT/'source/js/site-signup.js').read_text()
+# STORY_BG_FIX — the storefront has no /assets/ dir, so assets/story_bg.webp
+# 404ed and every story fell back to a flat green gradient. Inline it too.
+_season_js = (ROOT/'source/js/site-season.js').read_text()
+_sbg = _assets / 'story_bg.webp'
+if _sbg.exists():
+    _sbg_uri = 'data:image/webp;base64,' + base64.b64encode(_sbg.read_bytes()).decode()
+    _season_js = _season_js.replace("'assets/story_bg.webp'", repr(_sbg_uri))
+    print(f'  inlined story_bg.webp ({_sbg.stat().st_size//1024} KB)')
+else:
+    print('  ! missing story_bg.webp')
+
+script+='\n'+(ROOT/'source/js/site-img.js').read_text()+'\n'+_medals_js+'\n'+_season_js+'\n'+(ROOT/'source/js/site-signup.js').read_text()
 bootstrap='site-cloud.'+hashlib.sha256(script.encode()).hexdigest()[:12]+'.js'
 (ROOT/bootstrap).write_text(script)
 

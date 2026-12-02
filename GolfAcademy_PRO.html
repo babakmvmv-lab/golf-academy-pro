@@ -24515,6 +24515,10 @@ const sp = $('#st-podium');
           updatedAt:new Date().toISOString(),
           top:await Promise.all(top3.map(async(r,k)=>({
             rank:k+1,name:r.name,pts:r.pts,
+            /* آمار سه‌ستونی استوری سایت — همان ستون‌های استوری پنل */
+            matches:(r.matches==null?null:r.matches),
+            win:(r.win==null?null:r.win),
+            avg:(r.avg==null?null:Math.round(r.avg)),
             rankText:D.RANK_TEXT[r.color]||'',
             rankColor:(D.RANK_DEF.find(x=>x[0]===r.color)||[])[3]||'#8A93A6',
             avatar:await siteAvatar(r.pid)

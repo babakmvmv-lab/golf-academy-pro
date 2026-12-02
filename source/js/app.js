@@ -1549,7 +1549,9 @@ const sp = $('#st-podium');
   let calendarLastAttemptAt = Number(store.get(CAL_LAST_KEY) || 0) || 0;
 
   function calendarHash(){
-    try{ return cyrb53(JSON.stringify(seasonCalendarEvents().map(e => ({ d:+e.d, n:e.name, t:e.type, k:e.kind, x:e.extra })))); }
+    /* SITEFIX: آیکن هم جزو امضاست تا اصلاح دادهٔ آلوده خودش انتشار تازه را
+       راه بیندازد (قبلاً تغییر آیکن هرگز هش را عوض نمی‌کرد). */
+    try{ return cyrb53(JSON.stringify(seasonCalendarEvents().map(e => ({ d:+e.d, n:e.name, t:e.type, k:e.kind, x:e.extra, i:calIconKey(e) })))); }
     catch(e){ return ''; }
   }
   function calendarPublishAllowed(){
@@ -1565,7 +1567,9 @@ const sp = $('#st-podium');
           return {
             date: `${j.yy}/${String(j.mm).padStart(2,'0')}/${String(j.dd).padStart(2,'0')}`,
             jd: j.dd, jm: j.mm,
-            icon: e.icon || '📌', name: e.name || 'رویداد', kind: e.kind || e.type || '',
+            /* دادهٔ منتشرشده هرگز نباید مارک‌آپ داشته باشد: نسخهٔ سایت فقط
+               نوع نمادین ('trophy') را می‌شناسد و خودش تصویر را می‌سازد. */
+            icon: calIconKey(e), name: e.name || 'رویداد', kind: e.kind || e.type || '',
             extra: String(e.extra || '').replace(/<[^>]*>/g, '').slice(0, 80),
             past: e.d < D.TODAY
           };
@@ -3207,6 +3211,15 @@ const sp = $('#st-podium');
 
   /* ── منبع مشترک رویدادهای فصل: هم صفحهٔ تقویم، هم انتشار خودکار در سایت ──
      قبلاً فقط داخل pageCal ساخته می‌شد و انتشار، دستی و جدا بود. */
+  /* SITEFIX — نگاشت آیکن رویداد به نوع نمادین برای انتشار در سایت.
+     ورودی ممکن است ایموجی، HTML جام، یا کلید خالی باشد. */
+  function calIconKey(e){
+    const raw = String((e && e.icon) || '');
+    const kind = String((e && (e.kind || e.type)) || '');
+    if (kind === 'مسابقه' || kind === 'اهدای جام' || /trophy|🏆|🥇|🥈|🥉|<span/i.test(raw)) return 'trophy';
+    if (raw && raw.length <= 4 && !/[<>]/.test(raw)) return raw;
+    return '📌';
+  }
   function seasonCalendarEvents(){
     /* EVENT_TYPES_V2 — انواع رویداد تقویم (به‌درخواست کاربر: ورود، مسابقه، تمرین، کلاس،
        اهدای جام، تور، جلسه، مراسم، آزاد). «اردو» برای سازگاری با دادهٔ قدیمی مانده. */

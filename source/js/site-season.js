@@ -136,31 +136,79 @@
   if(btn){btn.disabled=true;btn.innerHTML='⏳ در حال ساخت…';}
   const W=STORY_W,H=STORY_H,cvs=document.createElement('canvas');
   cvs.width=W;cvs.height=H;
-  const c=cvs.getContext('2d');
+  const c=(function(x){
+   try{
+    ['createLinearGradient','createRadialGradient','createConicGradient','createPattern'].forEach(k=>{
+     const o=x[k]; if(typeof o!=='function'){x[k]=()=>({addColorStop:()=>{}});return;}
+     x[k]=function(){try{return o.apply(x,arguments);}catch(e){return {addColorStop:()=>{}};}};
+    });
+   }catch(e){}
+   return x;
+  })(cvs.getContext('2d'));
   const GOLD='#d4af37',GL='#f3d779',FG='#e9eff6',MUT='#9aa7b5';
   const F=(w2,px)=>{c.font=w2+' '+px+'px Vazirmatn, Tahoma, sans-serif';};
   const rrect=(x,y,w,h,r)=>{c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();};
-  const txt=(t2,x,y,w2,px,col,align,maxW)=>{let s2=px;F(w2,s2);
-   if(maxW){while(s2>13&&c.measureText(t2).width>maxW){s2-=2;F(w2,s2);}}
-   c.fillStyle=col;c.textAlign=align||'center';c.textBaseline='alphabetic';c.direction='rtl';c.fillText(t2,x,y);};
-  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0a0f16');g.addColorStop(.55,'#0d1420');g.addColorStop(1,'#0a0f16');
-  c.fillStyle=g;c.fillRect(0,0,W,H);
-  const rg=(x,y,r,a)=>{const rr=c.createRadialGradient(x,y,0,x,y,r);rr.addColorStop(0,'rgba(212,175,55,'+a+')');rr.addColorStop(1,'rgba(212,175,55,0)');c.fillStyle=rr;c.fillRect(x-r,y-r,r*2,r*2);};
-  rg(930,120,420,.14);rg(120,1740,460,.12);rg(540,960,700,.05);
-  const tg=c.createLinearGradient(0,0,W,0);tg.addColorStop(0,'#7a5f17');tg.addColorStop(.25,GOLD);tg.addColorStop(.5,'#f7e7ac');tg.addColorStop(.75,GOLD);tg.addColorStop(1,'#7a5f17');
-  c.fillStyle=tg;c.fillRect(0,0,W,14);
+  /* در موتور ضعیف، direction/measureText پشتیبانی‌نشده نباید کل paint را بکشد */
+  const txt=(t2,x,y,w2,px,col,align,maxW)=>{t2=String(t2==null?'':t2);let s2=px;
+   try{F(w2,s2);if(maxW){while(s2>13&&c.measureText(t2).width>maxW){s2-=2;F(w2,s2);}}}catch(e){}
+   try{c.fillStyle=col;c.textAlign=align||'center';c.textBaseline='alphabetic';c.direction='rtl';c.fillText(t2,x,y);}
+   catch(e){try{c.fillStyle=col;c.fillText(t2,x,y);}catch(e2){}}};
+  /* STORY_BG_UNIFIED — همان پس‌زمینهٔ سبز V13 پنل، برای یکدستی با استوری تقویم */
+  const paintTopBar=()=>{
+   try{
+    const t2=c.createLinearGradient(0,0,W,0);
+    t2.addColorStop(0,'#7a5f17');t2.addColorStop(.25,'#d4af37');
+    t2.addColorStop(.5,'#f7e7ac');t2.addColorStop(.75,'#d4af37');t2.addColorStop(1,'#7a5f17');
+    c.fillStyle=t2;c.fillRect(0,0,W,14);
+   }catch(e){c.fillStyle='#c9a227';c.fillRect(0,0,W,14);}
+  };
+  const paintUnifiedBg=(img)=>{
+   if(img){try{c.drawImage(img,0,0,W,H);return;}catch(e){}}
+   try{
+    const g=c.createLinearGradient(0,0,W*.35,H);
+    g.addColorStop(0,'#04140c');g.addColorStop(.5,'#07200f');g.addColorStop(1,'#020a06');
+    c.fillStyle=g;c.fillRect(0,0,W,H);
+   }catch(e){c.fillStyle='#05170e';c.fillRect(0,0,W,H);}
+   const rg=(x,y,r,a)=>{
+    try{const rr=c.createRadialGradient(x,y,0,x,y,r);rr.addColorStop(0,'rgba(228,168,30,'+a+')');rr.addColorStop(1,'rgba(228,168,30,0)');c.fillStyle=rr;c.fillRect(x-r,y-r,r*2,r*2);}
+    catch(e){c.fillStyle='rgba(228,168,30,'+(a*.35)+')';c.beginPath();c.arc(x,y,r*.6,0,7);c.fill();}
+   };
+   rg(930,160,460,.20);rg(120,1760,500,.16);rg(540,980,760,.07);
+  };
+  paintUnifiedBg(null);paintTopBar();
   const helpers={W,H,GOLD,GL,FG,MUT,F,rrect,txt,c};
   const brand=brandOf();
   const done=()=>{
    const fy=H-118;
-   c.strokeStyle='rgba(212,175,55,.45)';c.lineWidth=2;c.beginPath();c.moveTo(120,fy-42);c.lineTo(W-120,fy-42);c.stroke();
-   txt(brand.host,W/2,fy+8,'800',34,GL);
-   txt('📷 اینستاگرام  @'+brand.ig,W/2,fy+58,'500',24,MUT,'center',960);
+   /* STORY_FOOTER — همان فوتر طلایی گرم استوری تقویم */
+   try{
+    const gr=c.createLinearGradient(292,0,788,0);
+    gr.addColorStop(0,'rgba(226,184,52,0)');gr.addColorStop(.3,'rgba(226,184,52,1)');
+    gr.addColorStop(.7,'rgba(226,184,52,1)');gr.addColorStop(1,'rgba(226,184,52,0)');
+    c.save();c.shadowColor='rgba(228,168,30,.55)';c.shadowBlur=12;
+    c.fillStyle=gr;c.fillRect(292,fy-44,496,2);c.restore();
+   }catch(e){c.fillStyle='rgba(226,184,52,.8)';c.fillRect(292,fy-44,496,2);}
+   try{
+    F('900',44);
+    const lg=c.createLinearGradient(0,fy-30,0,fy+14);
+    lg.addColorStop(0,'#ecc66c');lg.addColorStop(1,'#aa842e');
+    c.save();c.shadowColor='rgba(228,168,30,.6)';c.shadowBlur=14;
+    c.textAlign='center';c.textBaseline='alphabetic';
+    c.fillStyle=lg;c.fillText(brand.host,W/2,fy+12);c.restore();
+   }catch(e){txt(brand.host,W/2,fy+12,'900',44,'#ecc66c');}
+   txt('اینستاگرام  @'+brand.ig,W/2,fy+62,'500',26,'#e9eef0','center',960);
    cvs.toBlob(b=>{showStoryPreview(b,fname);finish();},'image/png');
   };
   const run=()=>{Promise.resolve(paint(helpers)).then(()=>done()).catch(()=>done());};
   const img=new Image();
   let drew=false;
+  /* پس‌زمینهٔ V13 — باید قبل از لوگو و محتوا کشیده شود */
+  let bgImg=null,bgReady=false;
+  try{
+   const bgi=new Image();
+   bgi.onload=()=>{bgImg=bgi;bgReady=true;};
+   bgi.src='assets/story_bg.webp';
+  }catch(e){}
   const afterLogo=()=>{
    c.save();c.beginPath();c.arc(W/2,172,82,0,7);c.lineWidth=6;c.strokeStyle=GOLD;c.stroke();c.restore();
    txt(brand.fa,W/2,308,'900',46,GL);
@@ -169,9 +217,16 @@
    run();
   };
   img.onload=()=>{if(drew)return;drew=true;
+   if(bgReady){try{paintUnifiedBg(bgImg);paintTopBar();}catch(e){}}
+   /* اگر پس‌زمینه دیرتر آماده شد، کوتاه صبر کن */
+   else{let g2=0;const w2=setInterval(()=>{
+    if(bgReady||++g2>30){clearInterval(w2);if(bgReady){try{paintUnifiedBg(bgImg);paintTopBar();}catch(e){}}drawLogo();}
+   },25);return;}
+   drawLogo();
+   function drawLogo(){
    c.save();c.beginPath();c.arc(W/2,172,76,0,7);c.clip();
    try{c.drawImage(img,W/2-76,172-76,152,152);}catch(e){}
-   c.restore();afterLogo();};
+   c.restore();afterLogo();}};
   /* اگر یک نامزد لوگو بار نشد، بعدی را امتحان کن؛ در نهایت بدون لوگو ادامه بده */
   let li=0;
   img.onerror=()=>{

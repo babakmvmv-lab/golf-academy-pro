@@ -291,13 +291,44 @@
     }
     toast('📱 عکس استوری آماده شد ✓', 'green');
   }
+  /* ═══════════ STORY_SAFE_CTX_V2 — لایهٔ مقاوم‌سازی مشترک همهٔ استوری‌ها ═══════════
+     درس گرفته از باگ‌های واقعی این پروژه:
+       • «فقط پس‌زمینه» ← خطا در img.onload / afterLogo که بیرون از زنجیرهٔ promise بود
+       • «Can't find variable: F» ← destructuring ناقص helpers
+       • گرادیانِ پشتیبانی‌نشده ← استثنا در وسط paint
+     این لایه تضمین می‌کند هیچ‌کدام از این‌ها کل تصویر را نکشد. */
+  const STORY_NOOP = () => {};
+  function storySafeCtx(c){
+    try {
+      ['createLinearGradient', 'createRadialGradient', 'createConicGradient', 'createPattern'].forEach(k => {
+        const orig = c[k];
+        if (typeof orig !== 'function'){ c[k] = () => ({ addColorStop: STORY_NOOP }); return; }
+        c[k] = function(){
+          try { return orig.apply(c, arguments); }
+          catch (e){ return { addColorStop: STORY_NOOP }; }
+        };
+      });
+    } catch (e) {}
+    return c;
+  }
+  /* اجرای امن یک تابع نقاشی: خطا را می‌بلعد و گزارش می‌دهد، ولی تصویر را نیمه‌کاره رها نمی‌کند */
+  /* برای استفادهٔ mgmt.js هم روی window منتشر می‌شود (استوری نتایج مسابقه) */
+  try { window.storySafeCtx = storySafeCtx; window.storyTry = storyTry; } catch (e) {}
+  function storyTry(label, fn, onErr){
+    try { return fn(); }
+    catch (e){
+      try { console.error('[story:' + label + ']', e); } catch (e2) {}
+      if (typeof onErr === 'function'){ try { onErr(e); } catch (e3) {} }
+      return null;
+    }
+  }
   function igStory(btn, fname, paint){
     const old = btn ? btn.textContent : '';
     const finish = () => { if (btn){ btn.disabled = false; btn.textContent = old; } };
     if (btn){ btn.disabled = true; btn.textContent = '⏳ در حال ساخت استوری…'; }
     const W = 1080, H = 1920, cvs = document.createElement('canvas');
     cvs.width = W; cvs.height = H;
-    const c = cvs.getContext('2d');
+    const c = storySafeCtx(cvs.getContext('2d'));   /* STORY_SAFE_CTX_V2 */
     const GOLD = '#d4af37', GL = '#f3d779', FG = '#e9eff6', MUT = '#9aa7b5';
     const F = (w2, px) => { c.font = w2 + ' ' + px + 'px Vazirmatn, Tahoma, sans-serif'; };
     const rrect = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
@@ -311,12 +342,43 @@
             c.direction = 'rtl'; c.fillText(t2, x, y); }
       catch (e) { try { c.fillStyle = col; c.fillText(t2, x, y); } catch (e2) {} }
     };
-    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0a0f16'); g.addColorStop(.55, '#0d1420'); g.addColorStop(1, '#0a0f16');
-    c.fillStyle = g; c.fillRect(0, 0, W, H);
-    const rg = (x, y, r, a) => { const rr = c.createRadialGradient(x, y, 0, x, y, r); rr.addColorStop(0, 'rgba(212,175,55,' + a + ')'); rr.addColorStop(1, 'rgba(212,175,55,0)'); c.fillStyle = rr; c.fillRect(x - r, y - r, r * 2, r * 2); };
-    rg(930, 120, 420, .14); rg(120, 1740, 460, .12); rg(540, 960, 700, .05);
-    const tg = c.createLinearGradient(0, 0, W, 0); tg.addColorStop(0, '#7a5f17'); tg.addColorStop(.25, GOLD); tg.addColorStop(.5, '#f7e7ac'); tg.addColorStop(.75, GOLD); tg.addColorStop(1, '#7a5f17');
-    c.fillStyle = tg; c.fillRect(0, 0, W, 14);
+    /* ═══ STORY_BG_UNIFIED — پس‌زمینهٔ مشترک همهٔ استوری‌ها ═══
+       قبلاً هر استوری پس‌زمینهٔ آبی تیرهٔ خودش را داشت (#0a0f16/#0d1420) و
+       کنار استوری تقویم (سبز زمردی V13) مثل دو برند جدا دیده می‌شد.
+       حالا: گرادیان سبز زمردی + هالهٔ کهربایی + لبهٔ طلایی بالا. */
+    const paintUnifiedBg = (img) => {
+      if (img){
+        try { c.drawImage(img, 0, 0, W, H); return true; } catch (e) {}
+      }
+      try {
+        const g = c.createLinearGradient(0, 0, W * .35, H);
+        g.addColorStop(0, '#04140c'); g.addColorStop(.5, '#07200f'); g.addColorStop(1, '#020a06');
+        c.fillStyle = g; c.fillRect(0, 0, W, H);
+      } catch (e) { c.fillStyle = '#05170e'; c.fillRect(0, 0, W, H); }
+      const rg = (x, y, r, a) => {
+        try {
+          const rr = c.createRadialGradient(x, y, 0, x, y, r);
+          rr.addColorStop(0, 'rgba(228,168,30,' + a + ')'); rr.addColorStop(1, 'rgba(228,168,30,0)');
+          c.fillStyle = rr; c.fillRect(x - r, y - r, r * 2, r * 2);
+        } catch (e) {
+          c.fillStyle = 'rgba(228,168,30,' + (a * .35) + ')';
+          c.beginPath(); c.arc(x, y, r * .6, 0, 7); c.fill();
+        }
+      };
+      rg(930, 160, 460, .20); rg(120, 1760, 500, .16); rg(540, 980, 760, .07);
+      return true;
+    };
+    /* لبهٔ بالای طلایی — همان نوار استوری تقویم */
+    const paintTopBar = () => {
+      try {
+        const tg = c.createLinearGradient(0, 0, W, 0);
+        tg.addColorStop(0, '#7a5f17'); tg.addColorStop(.25, '#d4af37');
+        tg.addColorStop(.5, '#f7e7ac'); tg.addColorStop(.75, '#d4af37'); tg.addColorStop(1, '#7a5f17');
+        c.fillStyle = tg; c.fillRect(0, 0, W, 14);
+      } catch (e) { c.fillStyle = '#c9a227'; c.fillRect(0, 0, W, 14); }
+    };
+    /* نوار طلایی بالای کادر */
+    paintTopBar();
     /* STORY_HELPERS_V2 — هر متغیری که paint لازم دارد اینجاست.
        اگر تابعی با destructuring ناقص نوشته شود، fallback زیر جلوی خطای
        «Can't find variable» را می‌گیرد (تجربهٔ باگ F در استوری تقویم). */
@@ -366,28 +428,63 @@
         });
     };
     const img = new Image();
+    /* STORY_BG_UNIFIED — پس‌زمینهٔ V13 برای استوری‌هایی که هدر خودکار دارند */
+    let bgImg = null, bgReady = false;
+    if (!/استوری-تقویم-فصل\.png$/.test(fname || '')){
+      const bgi = new Image();
+      bgi.onload = () => { bgImg = bgi; bgReady = true; };
+      bgi.src = 'assets/story_bg.webp';
+    }
     let drew = false;
-    const afterLogo = () => {
+    const afterLogo = (waitBg) => {
       /* استوری تقویم فصل (STORY_DESIGN_V13) هدر کامل خودش را می‌کشد؛
-         بقیهٔ استوری‌ها هدر استاندارد را همین‌جا می‌گیرند. */
+         بقیهٔ استوری‌ها هدر استاندارد را همین‌جا می‌گیرند.
+         STORY_HEADER_SAFE — هر خطای هدر نباید paint را بکشد. */
       const selfHeader = (typeof paint === 'function' && /استوری-تقویم-فصل\.png$/.test(fname || ''));
+      /* پس‌زمینهٔ V13 ممکن است کمی دیرتر از لوگو آماده شود؛ یک‌بار کوتاه صبر می‌کنیم */
+      if (!selfHeader && !bgReady && waitBg !== false){
+        let guard = 0;
+        const wait = setInterval(() => {
+          if (bgReady || ++guard > 30){ clearInterval(wait); afterLogo(false); }
+        }, 25);
+        return;
+      }
       if (!selfHeader){
-        c.save(); c.beginPath(); c.arc(W / 2, 172, 82, 0, 7); c.lineWidth = 6; c.strokeStyle = GOLD; c.stroke(); c.restore();
-        txt(((window.GA_BRAND && GA_BRAND.get().nameFa) || 'آکادمی گلف پات کلاب'), W / 2, 308, '900', 46, GL);
-        txt(((window.GA_BRAND && GA_BRAND.get().nameEn) || 'PUTT CLUB').toUpperCase().split('').join(' '), W / 2, 352, '400', 21, 'rgba(212,175,55,.75)');
-        c.strokeStyle = 'rgba(212,175,55,.45)'; c.lineWidth = 2; c.beginPath(); c.moveTo(240, 386); c.lineTo(W - 240, 386); c.stroke();
+        storyTry('header-ring', () => {
+          c.save(); c.beginPath(); c.arc(W / 2, 172, 82, 0, 7); c.lineWidth = 6; c.strokeStyle = GOLD; c.stroke(); c.restore();
+        }, () => { try { c.restore(); } catch (e) {} });
+        storyTry('header-fa', () => txt(((window.GA_BRAND && GA_BRAND.get().nameFa) || 'آکادمی گلف پات کلاب'), W / 2, 308, '900', 46, GL));
+        storyTry('header-en', () => txt(((window.GA_BRAND && GA_BRAND.get().nameEn) || 'PUTT CLUB').toUpperCase().split('').join(' '), W / 2, 352, '400', 21, 'rgba(212,175,55,.75)'));
+        storyTry('header-rule', () => {
+          c.strokeStyle = 'rgba(212,175,55,.45)'; c.lineWidth = 2; c.beginPath(); c.moveTo(240, 386); c.lineTo(W - 240, 386); c.stroke();
+        });
       }
       run();
     };
+    /* STORY_ONLOAD_GUARD — این callback بیرون از زنجیرهٔ promise بود؛ هر خطایی اینجا
+       (مثل «Can't find variable: F» در afterLogo) کل استوری را در حالت «فقط پس‌زمینه»
+       رها می‌کرد و paint هرگز اجرا نمی‌شد. حالا هر مرحله جدا محافظت دارد. */
     img.onload = () => {
       if (drew) return; drew = true;
       const selfHeader = (typeof paint === 'function' && /استوری-تقویم-فصل\.png$/.test(fname || ''));
       const lr = selfHeader ? 84 : 76, ly = selfHeader ? 168 : 172;
-      c.save(); c.beginPath(); c.arc(W / 2, ly, lr, 0, 7); c.clip();
-      try { c.drawImage(img, W / 2 - lr, ly - lr, lr * 2, lr * 2); } catch (e) {}
-      c.restore(); afterLogo();
+      /* STORY_BG_UNIFIED — پس‌زمینهٔ سبز V13 باید *قبل* از لوگو و محتوا کشیده شود،
+         وگرنه روی آن‌ها را می‌پوشاند (باگ مشاهده‌شده: لوگو و آواتارها خالی/سیاه). */
+      if (!selfHeader && bgReady) storyTry('bg', () => { paintUnifiedBg(bgImg); });
+      storyTry('logo', () => {
+        c.save(); c.beginPath(); c.arc(W / 2, ly, lr, 0, 7); c.clip();
+        c.drawImage(img, W / 2 - lr, ly - lr, lr * 2, lr * 2);
+        c.restore();
+      }, () => { try { c.restore(); } catch (e) {} });
+      /* مهم: afterLogo حتی اگر خطا داد، run() باید اجرا شود */
+      storyTry('header', () => afterLogo(), () => {
+        try { run(); } catch (e) {}
+      });
     };
-    img.onerror = () => { if (!drew){ drew = true; afterLogo(); } };
+    img.onerror = () => {
+      if (drew) return; drew = true;
+      storyTry('header', () => afterLogo(), () => { try { run(); } catch (e) {} });
+    };
     img.src = (window.GA_BRAND && GA_BRAND.logoUrl()) || 'assets/puttclub_logo.webp';
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {});
   }

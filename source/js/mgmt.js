@@ -4521,12 +4521,25 @@
     const build = () => {
       const W = 1080, H = 1920, cvs = document.createElement('canvas');
       cvs.width = W; cvs.height = H;
-      const c = cvs.getContext('2d');
+      /* STORY_SAFE_CTX_V2 — همان لایهٔ مقاوم‌سازی استوری تقویم/سکوی قهرمانی */
+      const c = (window.storySafeCtx || (x => x))(cvs.getContext('2d'));
       const GOLD = '#d4af37', GL = '#f3d779', FG = '#e9eff6', MUT = '#9aa7b5';
       const F = (w2, px) => { c.font = w2 + ' ' + px + 'px Vazirmatn, Tahoma, sans-serif'; };
       const rrect = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
       const fitPx = (txt, maxW, px, w2) => { let s2 = px; F(w2, s2); while (s2 > 13 && c.measureText(txt).width > maxW){ s2 -= 2; F(w2, s2); } return s2; };
-      const txt = (t2, x, y, w2, px, col, align, maxW) => { F(w2, maxW ? fitPx(t2, maxW, px, w2) : px); c.fillStyle = col; c.textAlign = align || 'center'; c.textBaseline = 'alphabetic'; c.direction = 'rtl'; c.fillText(t2, x, y); };
+      /* STORY_SAFE_TEXT — direction پشتیبانی‌نشده دیگر کل paint را نمی‌کشد */
+      const txt = (t2, x, y, w2, px, col, align, maxW) => {
+        t2 = String(t2 == null ? '' : t2);
+        let s2 = px;
+        try { s2 = maxW ? fitPx(t2, maxW, px, w2) : px; } catch (e) {}
+        try { F(w2, s2); } catch (e) {}
+        try {
+          c.fillStyle = col; c.textAlign = align || 'center'; c.textBaseline = 'alphabetic';
+          c.direction = 'rtl'; c.fillText(t2, x, y);
+        } catch (e) {
+          try { c.fillStyle = col; c.fillText(t2, x, y); } catch (e2) {}
+        }
+      };
 
       /* پس‌زمینهٔ تیره + هاله‌های طلایی */
       const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0a0f16'); g.addColorStop(.55, '#0d1420'); g.addColorStop(1, '#0a0f16');
@@ -4545,69 +4558,104 @@
           txt('🏁 گزارش پایانی مسابقه', W / 2, 446, 700, 27, MUT);
           txt('«' + t[1] + '»', W / 2, 512, 900, 58, FG, 'center', 980);
 
-          /* سه چیپ اطلاعات: تاریخ • زمین • شرکت‌کنندگان */
-          const chips = [['📅 تاریخ', dateF], ['⛳ زمین مسابقه', courseF], ['👥 شرکت‌کنندگان', fa(partsN) + ' نفر']];
-          chips.forEach((ch, i) => {
-            const cw = 316, gap = 30, x0 = (W - (cw * 3 + gap * 2)) / 2, x = x0 + i * (cw + gap), y = 566;
-            c.fillStyle = 'rgba(255,255,255,.035)'; c.strokeStyle = 'rgba(212,175,55,.32)'; c.lineWidth = 2;
-            rrect(x, y, cw, 118, 22); c.fill(); c.stroke();
-            txt(ch[0], x + cw / 2, y + 42, 500, 22, MUT);
-            txt(ch[1], x + cw / 2, y + 88, 800, 30, GL, 'center', cw - 26);
-          });
+          /* STORY_ERROR_GUARD — هر خطای نقاشی نباید کاربر را با عکس نیمه‌کاره تنها بگذارد */
+          try {
+            const chips = [['📅 تاریخ', dateF], ['⛳ زمین مسابقه', courseF], ['👥 شرکت‌کنندگان', fa(partsN) + ' نفر']];
+            chips.forEach((ch, i) => {
+              const cw = 316, gap = 30, x0 = (W - (cw * 3 + gap * 2)) / 2, x = x0 + i * (cw + gap), y = 566;
+              c.fillStyle = 'rgba(255,255,255,.035)'; c.strokeStyle = 'rgba(212,175,55,.32)'; c.lineWidth = 2;
+              rrect(x, y, cw, 118, 22); c.fill(); c.stroke();
+              txt(ch[0], x + cw / 2, y + 42, 500, 22, MUT);
+              txt(ch[1], x + cw / 2, y + 88, 800, 30, GL, 'center', cw - 26);
+            });
 
-          /* سکو: [۳,۱,۲] مثل گزارش */
-          const top3 = list2.length >= 3 ? [list2[2], list2[0], list2[1]] : list2.slice(0, 2).reverse();
-          if (top3.length){
-            const cardW = 316, baseY = 760;
-            top3.forEach((r, i) => {
-              const is1 = r.rank === 1;
-              const chH = is1 ? 400 : 340, cw = cardW;
-              const x = (W - (cardW * top3.length + 30 * (top3.length - 1))) / 2 + i * (cardW + 30);
-              const y = baseY + (is1 ? 0 : 46);
-              c.fillStyle = is1 ? 'rgba(212,175,55,.10)' : 'rgba(255,255,255,.03)';
-              c.strokeStyle = is1 ? 'rgba(212,175,55,.8)' : 'rgba(255,255,255,.09)'; c.lineWidth = is1 ? 3.5 : 2;
-              rrect(x, y, cw, chH, 26); c.fill(); c.stroke();
-              txt(medals[r.rank - 1] || fa(r.rank), x + cw / 2, y + (is1 ? 92 : 76), 400, is1 ? 74 : 58, FG);
-              txt(r.name, x + cw / 2, y + (is1 ? 152 : 126), 800, 33, FG, 'center', cw - 24);
-              txt(fa(r.total), x + cw / 2, y + (is1 ? 234 : 190), 900, is1 ? 64 : 52, GL);
-              const dw = 120, dh = 46, dx = x + cw / 2 - dw / 2, dy = y + (is1 ? 262 : 212);
-              const dcol = r.diff < 0 ? '#1ebb8a' : r.diff > 0 ? '#e53935' : '#7d8794';
-              c.fillStyle = dcol + '22'; c.strokeStyle = dcol + '99'; c.lineWidth = 2; rrect(dx, dy, dw, dh, 23); c.fill(); c.stroke();
-              txt(r.diff === 0 ? 'E' : (r.diff > 0 ? '+' : '−') + fa(Math.abs(r.diff)), x + cw / 2, dy + 33, 800, 26, r.diff < 0 ? '#7ee8b8' : r.diff > 0 ? '#ffb0b0' : MUT);
-              const pw = 150, py = dy + dh + 14;
-              c.fillStyle = 'rgba(212,175,55,.13)'; c.strokeStyle = 'rgba(212,175,55,.5)'; c.lineWidth = 2; rrect(x + cw / 2 - pw / 2, py, pw, 46, 23); c.fill(); c.stroke();
-              txt(fa(r.pts) + ' امتیاز', x + cw / 2, py + 32, 800, 24, GL);
-            });
-          } else {
-            txt('نتایج این مسابقه هنوز ثبت نهایی نشده', W / 2, 860, 600, 30, MUT);
-            txt('پس از پایان، جدول رتبه‌بندی همین‌جا می‌آید ⛳', W / 2, 910, 500, 24, 'rgba(139,150,164,.6)');
+            const top3 = list2.length >= 3 ? [list2[2], list2[0], list2[1]] : list2.slice(0, 2).reverse();
+            if (top3.length){
+              const cardW = 316, baseY = 760;
+              top3.forEach((r, i) => {
+                const is1 = r.rank === 1;
+                const chH = is1 ? 400 : 340, cw = cardW;
+                const x = (W - (cardW * top3.length + 30 * (top3.length - 1))) / 2 + i * (cardW + 30);
+                const y = baseY + (is1 ? 0 : 46);
+                c.fillStyle = is1 ? 'rgba(212,175,55,.10)' : 'rgba(255,255,255,.03)';
+                c.strokeStyle = is1 ? 'rgba(212,175,55,.8)' : 'rgba(255,255,255,.09)'; c.lineWidth = is1 ? 3.5 : 2;
+                rrect(x, y, cw, chH, 26); c.fill(); c.stroke();
+                txt(medals[r.rank - 1] || fa(r.rank), x + cw / 2, y + (is1 ? 92 : 76), 400, is1 ? 74 : 58, FG);
+                txt(r.name, x + cw / 2, y + (is1 ? 152 : 126), 800, 33, FG, 'center', cw - 24);
+                txt(fa(r.total), x + cw / 2, y + (is1 ? 234 : 190), 900, is1 ? 64 : 52, GL);
+                const dw = 120, dh = 46, dx = x + cw / 2 - dw / 2, dy = y + (is1 ? 262 : 212);
+                const dcol = r.diff < 0 ? '#1ebb8a' : r.diff > 0 ? '#e53935' : '#7d8794';
+                c.fillStyle = dcol + '22'; c.strokeStyle = dcol + '99'; c.lineWidth = 2; rrect(dx, dy, dw, dh, 23); c.fill(); c.stroke();
+                txt(r.diff === 0 ? 'E' : (r.diff > 0 ? '+' : '−') + fa(Math.abs(r.diff)), x + cw / 2, dy + 33, 800, 26, r.diff < 0 ? '#7ee8b8' : r.diff > 0 ? '#ffb0b0' : MUT);
+                const pw = 150, py = dy + dh + 14;
+                c.fillStyle = 'rgba(212,175,55,.13)'; c.strokeStyle = 'rgba(212,175,55,.5)'; c.lineWidth = 2; rrect(x + cw / 2 - pw / 2, py, pw, 46, 23); c.fill(); c.stroke();
+                txt(fa(r.pts) + ' امتیاز', x + cw / 2, py + 32, 800, 24, GL);
+              });
+            } else {
+              txt('نتایج این مسابقه هنوز ثبت نهایی نشده', W / 2, 860, 600, 30, MUT);
+              txt('پس از پایان، جدول رتبه‌بندی همین‌جا می‌آید ⛳', W / 2, 910, 500, 24, 'rgba(139,150,164,.6)');
+            }
+
+            /* ═══ سایر رتبه‌ها — LIST_FIT_V1 ═══
+               باگ قبلی: چیدمان ثابت برای ۸ نفر بود و از y=1760 (خط فوتر) بیرون می‌زد.
+               در مسابقهٔ ۲۰ نفره ردیف‌های ۷ و ۸ روی puttclub.ir و اینستاگرام می‌افتادند.
+               حالا: ارتفاع ردیف از فضای موجود محاسبه می‌شود؛ تا ۱۲ نفر یک‌ستونی،
+               بیشتر دو‌ستونی — هر تعداد بازیکن داخل کادر می‌ماند. */
+            const rest = list2.slice(3);
+            if (rest.length){
+              const FOOT_Y = H - 118 - 42;
+              const LIST_TOP = 1240, LIST_BOT = FOOT_Y - 26;
+              const HEAD_H = 54;
+              const COLS_N = rest.length > 12 ? 2 : 1;
+              const perCol = Math.ceil(rest.length / COLS_N);
+              const avail = LIST_BOT - LIST_TOP - HEAD_H - 14;
+              const rowH = Math.max(40, Math.min(66, Math.floor(avail / perCol)));
+              const fs = rowH >= 58 ? 26 : rowH >= 50 ? 23 : 20;
+              const COL_W = COLS_N === 2 ? 470 : 940;
+              const colLeft = c2 => (COLS_N === 2 && c2 === 0) ? 550 : 60;
+              const rankX = c2 => colLeft(c2) + COL_W - 40;
+              const nameX = c2 => colLeft(c2) + COL_W * 0.62;
+              const totX  = c2 => colLeft(c2) + COL_W * 0.36;
+              const diffX = c2 => colLeft(c2) + COL_W * 0.21;
+              const ptsX  = c2 => colLeft(c2) + COL_W * 0.06;
+              const yh = LIST_TOP + 22;
+              for (let c2 = 0; c2 < COLS_N; c2++){
+                txt('رتبه', rankX(c2), yh, 800, 19, MUT, 'center');
+                txt('بازیکن', nameX(c2), yh, 800, 19, MUT, 'center');
+                txt('ضربه', totX(c2), yh, 800, 19, MUT, 'center');
+                txt('±پار', diffX(c2), yh, 800, 19, MUT, 'center');
+                txt('امتیاز', ptsX(c2), yh, 800, 19, MUT, 'center');
+                c.strokeStyle = 'rgba(212,175,55,.4)'; c.lineWidth = 2;
+                c.beginPath(); c.moveTo(colLeft(c2) + 12, yh + 12); c.lineTo(colLeft(c2) + COL_W - 12, yh + 12); c.stroke();
+              }
+              rest.forEach((r, i) => {
+                const c2 = COLS_N === 2 ? Math.floor(i / perCol) : 0;
+                const rowInCol = COLS_N === 2 ? i % perCol : i;
+                if (rowInCol >= perCol) return;
+                const yr = LIST_TOP + HEAD_H + 14 + rowInCol * rowH + rowH - 14;
+                if (rowInCol % 2 === 0){
+                  c.fillStyle = 'rgba(255,255,255,.028)';
+                  rrect(colLeft(c2) + 10, yr - rowH + 8, COL_W - 20, rowH - 6, 13); c.fill();
+                }
+                txt(fa(r.rank), rankX(c2), yr, 700, fs, MUT, 'center');
+                txt(r.name, nameX(c2), yr, r.rank <= 5 ? 800 : 600, fs, FG, 'center', COL_W * 0.5);
+                txt(fa(r.total), totX(c2), yr, 800, fs, GL, 'center');
+                txt(r.diff === 0 ? 'E' : (r.diff > 0 ? '+' : '−') + fa(Math.abs(r.diff)), diffX(c2), yr, 800, fs - 1, r.diff < 0 ? '#7ee8b8' : r.diff > 0 ? '#ffb0b0' : MUT, 'center');
+                txt(fa(r.pts), ptsX(c2), yr, 700, fs, GL, 'center');
+              });
+            }
+
+            const fy = H - 118;
+            c.strokeStyle = 'rgba(212,175,55,.45)'; c.lineWidth = 2; c.beginPath(); c.moveTo(120, fy - 42); c.lineTo(W - 120, fy - 42); c.stroke();
+            txt(((window.GA_BRAND && GA_BRAND.host()) || 'puttclub.ir'), W / 2, fy + 8, 800, 34, GL);
+            txt(socLine, W / 2, fy + 58, 500, 24, MUT, 'center', 960);
+            txt(((window.GA_BRAND && GA_BRAND.get().nameFa) || '') + ' — نتیجهٔ کامل در سایت', W / 2, H - 24, 400, 19, 'rgba(139,150,164,.65)');
+            save(cvs);
+          } catch (err) {
+            try { console.error('[story:report]', err); } catch (e) {}
+            if (window.APP && APP.toast) APP.toast('⚠️ ساخت استوری ناقص ماند: ' + ((err && err.message) || 'خطای نامشخص'), 'orange');
+            finish();
           }
-          /* سایر رتبه‌ها */
-          const rest = list2.slice(3);
-          let yy = 1240;
-          if (rest.length){
-            const cols = [[900, 'رتبه'], [640, 'بازیکن'], [430, 'مجموع ضربه'], [270, '± پار'], [120, 'امتیاز']];
-            yy += 20;
-            cols.forEach(cl => txt(cl[1], cl[0], yy, 800, 23, MUT, 'center'));
-            yy += 18; c.strokeStyle = 'rgba(212,175,55,.4)'; c.lineWidth = 2; c.beginPath(); c.moveTo(90, yy); c.lineTo(W - 90, yy); c.stroke(); yy += 52;
-            rest.slice(0, 8).forEach((r, i) => {
-              if (i % 2 === 0){ c.fillStyle = 'rgba(255,255,255,.028)'; rrect(70, yy - 34, W - 140, 62, 14); c.fill(); }
-              txt(fa(r.rank), 900, yy, 700, 27, MUT);
-              txt(r.name, 640, yy, r.rank <= 5 ? 800 : 600, 28, FG, 'center', 420);
-              txt(fa(r.total), 430, yy, 800, 28, GL);
-              txt(r.diff === 0 ? 'E' : (r.diff > 0 ? '+' : '−') + fa(Math.abs(r.diff)), 270, yy, 800, 26, r.diff < 0 ? '#7ee8b8' : r.diff > 0 ? '#ffb0b0' : MUT);
-              txt(fa(r.pts), 120, yy, 700, 27, GL);
-              yy += 68;
-            });
-            if (rest.length > 8) txt('و ' + fa(rest.length - 8) + ' بازیکن دیگر…', W / 2, yy + 6, 500, 22, MUT);
-          }
-          /* پانوشت: سایت + شبکه‌های اجتماعی */
-          const fy = H - 118;
-          c.strokeStyle = 'rgba(212,175,55,.45)'; c.lineWidth = 2; c.beginPath(); c.moveTo(120, fy - 42); c.lineTo(W - 120, fy - 42); c.stroke();
-          txt(((window.GA_BRAND && GA_BRAND.host()) || 'puttclub.ir'), W / 2, fy + 8, 800, 34, GL);
-          txt(socLine, W / 2, fy + 58, 500, 24, MUT, 'center', 960);
-          txt(((window.GA_BRAND && GA_BRAND.get().nameFa) || '') + ' — نتیجهٔ کامل در سایت', W / 2, H - 24, 400, 19, 'rgba(139,150,164,.65)');
-          save(cvs);
         };
         const img = new Image();
         let drew = false;

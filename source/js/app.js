@@ -326,17 +326,15 @@
     };
     const img = new Image();
     let drew = false;
+    /* THEME_V3 — دایرهٔ طلاییِ اطراف لوگو را خودِ paint دوبخشی می‌کشد
+       (حلقهٔ بیرونی/درونی + تودهٔ سبز زیرش)، پس فقط تصویر داخل دایره اینجا لازم است. */
     const afterLogo = () => {
-      c.save(); c.beginPath(); c.arc(W / 2, 172, 82, 0, 7); c.lineWidth = 6; c.strokeStyle = GOLD; c.stroke(); c.restore();
-      txt(((window.GA_BRAND && GA_BRAND.get().nameFa) || 'آکادمی گلف پات کلاب'), W / 2, 308, '900', 46, GL);
-      txt(((window.GA_BRAND && GA_BRAND.get().nameEn) || 'PUTT CLUB').toUpperCase().split('').join(' '), W / 2, 352, '400', 21, 'rgba(212,175,55,.75)');
-      c.strokeStyle = 'rgba(212,175,55,.45)'; c.lineWidth = 2; c.beginPath(); c.moveTo(240, 386); c.lineTo(W - 240, 386); c.stroke();
       run();
     };
     img.onload = () => {
       if (drew) return; drew = true;
-      c.save(); c.beginPath(); c.arc(W / 2, 172, 76, 0, 7); c.clip();
-      try { c.drawImage(img, W / 2 - 76, 172 - 76, 152, 152); } catch (e) {}
+      c.save(); c.beginPath(); c.arc(W / 2, 168, 84, 0, 7); c.clip();
+      try { c.drawImage(img, W / 2 - 84, 168 - 84, 168, 168); } catch (e) {}
       c.restore(); afterLogo();
     };
     img.onerror = () => { if (!drew){ drew = true; afterLogo(); } };
@@ -2960,69 +2958,53 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
       if (!nx) return;                     /* تقویم خالی: استوری معنا ندارد */
       const days = Math.max(0, Math.ceil((nx.d - D.TODAY)/86400000));
       const j = D.jalaliInfo(nx.d);
-      igStory(stCal, 'استوری-تقویم-فصل.png', ({ W, H, GOLD, GL, FG, MUT, rrect, txt, c }) => {
-        const TCOL = { 'مسابقه':'#d4af37', 'کلاس':'#c39bd3', 'تمرین':'#1EBB8A', 'اردو':'#f0a15c' };
+      igStory(stCal, 'استوری-تقویم-فصل.png', async ({ W, H, GOLD, GL, FG, MUT, rrect, txt, c }) => {
+        /* ═══════════ STORY_DESIGN_V13 ═══════════
+           پس‌زمینهٔ اثر کامل (assets/story_bg.webp) + سیستم طراحی تأییدشده:
+           • شیشه: داخل سیاه عمیق، پخش نور طلایی بیرونی («افکت کل کادر»)
+           • طلا سه‌سطحی: لبه #FFF596 / بخش #E2B834 / نازک #BA9422
+           • متن گرادیان عمودی + هالهٔ کهربایی
+           تمام داده‌ها همان‌قبل: رویدادها، تقویم فصل، شمارش معکوس. */
+        const loadPic = src => new Promise(res => {
+          const im = new Image(); let done = false;
+          const fin = pic => { if (!done){ done = true; res(pic); } };
+          im.onload = () => fin(im); im.onerror = () => fin(null);
+          im.src = src;
+          setTimeout(() => fin(null), 3000);
+        });
+        const [ballPic, panoPic, logoPic, bgPic] = await Promise.all([
+          loadPic('assets/ball_3d.webp'), loadPic('assets/hero_cin_1.webp'),
+          loadPic('assets/puttclub_logo.webp'), loadPic('assets/story_bg.webp')
+        ]);
+
+        /* ── پالت v13 (استخراج‌شده از عکس مرجع و لوگو) ── */
+        const C_LINE   = '#fff596';   // هستهٔ لبه
+        const C_LINE2  = '#facd52';   // شانه
+        const C_GLOW   = '#e4a81e';   // هالهٔ کهربایی
+        const C_OUT    = '#ffc63e';   // پخش نور بیرونی
+        const RULE     = '#e2b834';   // خط بخش‌ها
+        const RULE_TH  = '#ba9422';   // خط نازک
+        const TXT_TOP  = '#fce89e';
+        const TXT_BOT  = '#ccac52';
+        const FOOT_TOP = '#ecc66c';
+        const FOOT_BOT = '#aa842e';
+        const MON_TOP  = '#f4da82';
+        const MON_BOT  = '#c4a040';
+        const CREAM    = '#f0e8d6';
+        const EMER     = '#28cd96';
+        const INK      = 'rgba(3,15,9,.92)';
+
         const near = events.filter(e => e.end >= D.TODAY).slice(0, 2);
         const nx2 = near[0] || nx;
         const j2 = D.jalaliInfo(nx2.d);
         const left0 = Math.max(0, Math.ceil((nx2.d - D.TODAY) / 86400000));
-        const col0 = TCOL[nx2.type] || GOLD;
-        /* CAL_TIME_V2 — خطِ تاریخ/ساعت: «۱۲ آذر  🕒 ساعت ۰۹:۰۰ تا ۱۰:۰۰»
-           (نوعِ رویداد حذف شد چون بالای همین خط با آیکن و نام آمده · رقم‌ها فارسی) */
-        const dateLine = e => {
-          const j = D.jalaliInfo(e.d);
-          let t = D.fa(j.dd) + ' ' + MONTHS[j.mm - 1];
-          if (e.timeFrom || e.timeTo){
-            t += '  🕒 ساعت ' + (e.timeFrom ? D.fa(e.timeFrom) : '—');
-            if (e.timeTo) t += ' تا ' + D.fa(e.timeTo);
-          }
-          return t;
-        };
-        txt('تقویم فصل  ' + D.fa(D.seasonYear), W / 2, 418, '600', 22, MUT);
-        /* هیرو مثل نوار صفحه: عکس راست، اسم طلایی، عدد روز چپ */
-        const hx = 52, hy = 436, hw = 976, hh = 250;
-        rrect(hx, hy, hw, hh, 28);
-        c.fillStyle = 'rgba(255,255,255,.035)'; c.strokeStyle = 'rgba(212,175,55,.45)'; c.lineWidth = 2; c.fill(); c.stroke();
-        const imgS = 148, imgX = hx + hw - 36 - imgS, imgY = hy + (hh - imgS) / 2;
-        const tx = imgX - 22;
-        txt('رویداد بعدی', tx, hy + 72, '600', 22, MUT, 'right', 520);
-        txt((TYPE_ICON[nx2.type] || '🏆') + '  ' + nx2.name, tx, hy + 128, '900', 44, GL, 'right', 520);
-        txt(dateLine(nx2), tx, hy + 178, '600', 28, (nx2.timeFrom || nx2.timeTo) ? GL : MUT, 'right', 520);
-        const nxNum = hx + 118;
-        txt(D.fa(left0), nxNum, hy + 128, '900', 92, GL);
-        txt('روز تا شروع', nxNum, hy + 178, '500', 20, MUT);
-        const drawBall = im => {
-          const g = c.createRadialGradient(imgX + imgS / 2, imgY + imgS / 2, 10, imgX + imgS / 2, imgY + imgS / 2, imgS);
-          g.addColorStop(0, 'rgba(30,187,138,.45)'); g.addColorStop(1, 'rgba(30,187,138,0)');
-          c.fillStyle = g; c.fillRect(imgX - 18, imgY - 18, imgS + 36, imgS + 36);
-          rrect(imgX, imgY, imgS, imgS, 28);
-          c.save(); c.clip();
-          if (im){ try { c.drawImage(im, imgX, imgY, imgS, imgS); } catch (e) {} }
-          else { c.fillStyle = '#122018'; c.fill(); }
-          c.restore();
-          rrect(imgX, imgY, imgS, imgS, 28); c.strokeStyle = 'rgba(30,187,138,.55)'; c.lineWidth = 2; c.stroke();
-        };
-        /* رویداد دوم — نوار باریک */
-        if (near[1]){
-          const e = near[1], jj = D.jalaliInfo(e.d), col = TCOL[e.type] || GOLD;
-          const left = Math.max(0, Math.ceil((e.d - D.TODAY) / 86400000));
-          const y = hy + hh + 18;
-          rrect(hx, y, hw, 96, 22);
-          c.fillStyle = 'rgba(255,255,255,.045)'; c.strokeStyle = col + '77'; c.lineWidth = 1.8; c.fill(); c.stroke();
-          rrect(hx, y, 12, 96, 8); c.fillStyle = col; c.fill();
-          txt((TYPE_ICON[e.type] || '') + '  ' + e.name, 560, y + 42, '800', 28, FG, 'center', 700);
-          txt(dateLine(e), 560, y + 76, '600', 23, (e.timeFrom || e.timeTo) ? GOLD : MUT, 'center', 700);
-          txt(left <= 0 ? 'امروز' : D.fa(left) + ' روز', hx + hw - 70, y + 58, '900', 24, col);
-        }
-        /* تقویم پایین‌تر */
-        const mm = D.jalaliInfo(nx2.d).mm;
+        const mm = j2.mm;
         const dim = daysInJMonth(mm);
         const first = jalMonthStart(mm);
         const dow = (typeof D.calMonthCells === 'function')
           ? D.calMonthCells(D.seasonYear, mm).firstCol
           : (first.getUTCDay() + 1) % 7;                                  /* شنبه = ۰ */
         const todayJ = D.jalaliInfo(D.TODAY);
-        const nearIds = new Set(near.map(e => e.id));
         const byDay = {};
         events.forEach(e => {
           const n = Math.max(1, daysBetween(e.d, e.end));
@@ -3032,40 +3014,286 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
             if (ji.yy === D.seasonYear && ji.mm === mm) (byDay[ji.dd] = byDay[ji.dd] || []).push(e);
           }
         });
-        const cell = 84, gx = (W - cell * 7) / 2;
-        /* آینهٔ RTL برای بوم: ستون شنبه (۰) راست‌ترین خانه است — همان چیدمان پنل.
-           قبلاً x = gx + col*cell بود، یعنی شنبه سمت چپ و جمعه سمت راست ⇒ تقویمِ استوری
-           نسبت به پنل «برعکس» دیده می‌شد. */
-        const colX = (col) => (typeof D.calWeekX === 'function') ? D.calWeekX(col, cell, gx) : gx + (6 - col) * cell;
-        const rowsN = Math.ceil((dow + dim) / 7);
-        const panelH = 78 + rowsN * cell + 22;
-        const gy = 920;
-        rrect(48, gy, W - 96, panelH, 28);
-        c.fillStyle = 'rgba(255,255,255,.035)'; c.strokeStyle = 'rgba(212,175,55,.28)'; c.lineWidth = 1.6; c.fill(); c.stroke();
-        txt(MONTHS[mm - 1] + '  ' + D.fa(D.seasonYear), W / 2, gy + 38, '800', 26, GL);
-        WD.forEach((w, i) => txt(w, colX(i) + cell / 2, gy + 70, '700', 17, i === 6 ? '#e8b083' : MUT));
-        for (let d = 1; d <= dim; d++){
-          const col = (dow + d - 1) % 7, row = Math.floor((dow + d - 1) / 7);
-          const x = colX(col), y = gy + 84 + row * cell;
-          const isToday = todayJ.yy === D.seasonYear && todayJ.mm === mm && todayJ.dd === d;
-          const hits = byDay[d] || [];
-          const featured = hits.some(e => nearIds.has(e.id));
-          rrect(x + 6, y + 3, cell - 12, cell - 10, 13);
-          c.fillStyle = featured ? 'rgba(212,175,55,.22)' : isToday ? 'rgba(212,175,55,.12)' : 'rgba(255,255,255,.03)';
-          c.strokeStyle = featured ? 'rgba(212,175,55,.85)' : isToday ? 'rgba(212,175,55,.45)' : 'rgba(255,255,255,.06)';
-          c.lineWidth = featured ? 2.2 : 1; c.fill(); c.stroke();
-          txt(D.fa(d), x + cell / 2, y + 36, featured || isToday ? '900' : '600', 22, featured ? GL : isToday ? GOLD : FG);
-          hits.slice(0, 3).forEach((e, k) => {
-            c.beginPath(); c.arc(x + cell / 2 - (Math.min(hits.length, 3) - 1) * 5 + k * 10, y + 56, featured ? 4.2 : 3, 0, 7);
-            c.fillStyle = TCOL[e.type] || GOLD; c.fill();
-          });
+        const dateLine = e => {
+          const j = D.jalaliInfo(e.d);
+          let t = D.fa(j.dd) + ' ' + MONTHS[j.mm - 1];
+          if (e.timeFrom || e.timeTo){
+            t += '   ساعت ' + (e.timeFrom ? D.fa(e.timeFrom) : '—');
+            if (e.timeTo) t += ' تا ' + D.fa(e.timeTo);
+          }
+          return t;
+        };
+
+        /* ── ابزار: متن با گرادیان عمودی + هاله */
+        const gradText = (t2, x, y, w2, px, top, bot, align, glowA, glowR) => {
+          F(w2, px); c.textAlign = align || 'center'; c.textBaseline = 'alphabetic'; c.direction = 'rtl';
+          /* اعداد فارسی با LRI/PDI ایزوله می‌شوند تا «۱۰» به «۱ ۰» نشکند */
+          t2 = String(t2).replace(/[\u06F0-\u06F9]+/g, m => '\u2066' + m + '\u2069');
+          const m = c.measureText(t2);
+          const asc = m.actualBoundingBoxAscent || px * .8;
+          const desc = m.actualBoundingBoxDescent || px * .2;
+          const lg2 = c.createLinearGradient(0, y - asc, 0, y + desc);
+          lg2.addColorStop(0, top); lg2.addColorStop(1, bot);
+          if (glowR){
+            c.save(); c.shadowColor = 'rgba(228,168,30,' + (glowA == null ? .85 : glowA) + ')';
+            c.shadowBlur = glowR; c.fillStyle = lg2; c.fillText(t2, x, y); c.restore();
+          }
+          c.fillStyle = lg2; c.fillText(t2, x, y);
+        };
+
+        /* ── ابزار: خط طلایی درخشان سه‌پاس */
+        const goldRule = (x0, x1, y, th, core, glow) => {
+          const n = x1 - x0;
+          c.save();
+          const g1 = c.createLinearGradient(x0, 0, x1, 0);
+          g1.addColorStop(0, 'rgba(228,168,30,0)'); g1.addColorStop(.5, 'rgba(228,168,30,.55)');
+          g1.addColorStop(1, 'rgba(228,168,30,0)');
+          c.fillStyle = g1; c.fillRect(x0, y - th, n, th * 2);
+          c.shadowColor = 'rgba(228,168,30,.55)'; c.shadowBlur = 14;
+          const gg = c.createLinearGradient(x0, 0, x1, 0);
+          gg.addColorStop(0, 'rgba(' + glow + ',0)'); gg.addColorStop(.5, 'rgba(' + glow + ',1)');
+          gg.addColorStop(1, 'rgba(' + glow + ',0)');
+          c.fillStyle = gg; c.fillRect(x0, y, n, th);
+          c.restore();
+          const gc = c.createLinearGradient(x0, 0, x1, 0);
+          gc.addColorStop(0, 'rgba(' + core + ',0)'); gc.addColorStop(.28, 'rgba(' + core + ',1)');
+          gc.addColorStop(.72, 'rgba(' + core + ',1)'); gc.addColorStop(1, 'rgba(' + core + ',0)');
+          c.fillStyle = gc; c.fillRect(x0, y, n, th);
+        };
+
+        /* ── ابزار: کادر شیشه‌ای با پخش نور بیرونی («افکت کل کادر») */
+        const glassBox = (x0, y0, x1, y1, r) => {
+          const w = x1 - x0, h = y1 - y0;
+          /* ۱) پخش نور بیرونی — دو لایه */
+          c.save();
+          c.shadowColor = 'rgba(255,198,62,.55)'; c.shadowBlur = 46;
+          c.strokeStyle = 'rgba(255,198,62,.30)'; c.lineWidth = 10;
+          rrect(x0, y0, w, h, r); c.stroke();
+          c.shadowBlur = 22; c.strokeStyle = 'rgba(255,198,62,.42)'; c.lineWidth = 4;
+          rrect(x0, y0, w, h, r); c.stroke();
+          c.restore();
+          /* ۲) بدنهٔ سیاه عمیق با گرادیان ملایم */
+          const bgd = c.createLinearGradient(0, y0, 0, y1);
+          bgd.addColorStop(0, 'rgba(6,26,17,.94)'); bgd.addColorStop(.5, 'rgba(3,15,9,.95)');
+          bgd.addColorStop(1, 'rgba(4,18,11,.94)');
+          rrect(x0, y0, w, h, r); c.fillStyle = bgd; c.fill();
+          /* ۳) بازتاب شیشه: روشنایی بالا + نوار مورب */
+          c.save(); rrect(x0, y0, w, h, r); c.clip();
+          const hi = c.createLinearGradient(0, y0, 0, y0 + h * .62);
+          hi.addColorStop(0, 'rgba(240,255,246,.055)'); hi.addColorStop(1, 'rgba(240,255,246,0)');
+          c.fillStyle = hi; c.fillRect(x0, y0, w, h * .62);
+          c.beginPath(); c.moveTo(x1, y0); c.lineTo(x1, y0 + h * .46); c.lineTo(x0 + w * .20, y0);
+          c.closePath(); c.fillStyle = 'rgba(255,255,250,.022)'; c.fill();
+          const lo = c.createLinearGradient(0, y1 - 26, 0, y1);
+          lo.addColorStop(0, 'rgba(232,205,132,0)'); lo.addColorStop(1, 'rgba(232,205,132,.10)');
+          c.fillStyle = lo; c.fillRect(x0, y1 - 26, w, 26);
+          c.restore();
+          /* ۴) لبهٔ سه‌پاس */
+          c.save();
+          c.shadowColor = 'rgba(228,168,30,.9)'; c.shadowBlur = 16;
+          rrect(x0, y0, w, h, r); c.strokeStyle = C_LINE2; c.lineWidth = 3; c.stroke();
+          c.restore();
+          rrect(x0, y0, w, h, r); c.strokeStyle = C_LINE; c.lineWidth = 2; c.stroke();
+        };
+
+        /* ── ابزار: تصویر در دایره با ماسک */
+        const circlePic = (pic, cx, cy, r, cover) => {
+          if (!pic) return;
+          c.save(); c.beginPath(); c.arc(cx, cy, r, 0, 7); c.clip();
+          try {
+            const sc = cover
+              ? Math.max(r * 2 / pic.width, r * 2 / pic.height)
+              : r * 2 / Math.min(pic.width, pic.height);
+            const dw = pic.width * sc, dh = pic.height * sc;
+            c.drawImage(pic, cx - dw / 2, cy - dh / 2, dw, dh);
+          } catch (e) {}
+          c.restore();
+        };
+
+        /* ═══ ۱) پس‌زمینهٔ اثر کامل ═══ */
+        if (bgPic){ try { c.drawImage(bgPic, 0, 0, W, H); } catch (e) {} }
+        else {
+          const bg = c.createLinearGradient(0, 0, W * .35, H);
+          bg.addColorStop(0, '#04140c'); bg.addColorStop(.5, '#07200f'); bg.addColorStop(1, '#020a06');
+          c.fillStyle = bg; c.fillRect(0, 0, W, H);
         }
-        return new Promise(res => {
-          const im = new Image();
-          im.onload = () => { drawBall(im); res(); };
-          im.onerror = () => { drawBall(null); res(); };
-          im.src = 'assets/ball_3d.webp';
+        /* اگر نوار گلف پایین در پس‌زمینه نیست، پانوراما را بکش */
+        {
+          const bandY = H - 300;
+          const useBand = !bgPic;
+          if (useBand && panoPic){
+            try {
+              const sc = Math.max(W / panoPic.width, 300 / panoPic.height);
+              const dw = panoPic.width * sc, dh = panoPic.height * sc;
+              c.save(); c.beginPath(); c.rect(0, bandY, W, H - bandY); c.clip();
+              c.drawImage(panoPic, 0, bandY, dw, dh);
+              const fd = c.createLinearGradient(0, bandY, 0, bandY + 190);
+              fd.addColorStop(0, 'rgba(3,10,6,1)'); fd.addColorStop(.5, 'rgba(3,10,6,.7)');
+              fd.addColorStop(1, 'rgba(3,10,6,0)');
+              c.fillStyle = fd; c.fillRect(0, bandY, W, 190);
+              c.restore();
+            } catch (e) {}
+          }
+        }
+
+        /* ═══ ۲) هالهٔ لوگو + لوگو + حلقهٔ طلایی ═══ */
+        const LG_CX = W / 2, LG_CY = 152, LG_R = 70;
+        {
+          const halo = c.createRadialGradient(LG_CX, LG_CY, 0, LG_CX, LG_CY, 132);
+          halo.addColorStop(0, 'rgba(198,163,74,.42)'); halo.addColorStop(1, 'rgba(198,163,74,0)');
+          c.fillStyle = halo; c.fillRect(LG_CX - 132, LG_CY - 132, 264, 264);
+        }
+        circlePic(logoPic, LG_CX, LG_CY, LG_R, false);
+        c.save();
+        c.shadowColor = 'rgba(228,168,30,.75)'; c.shadowBlur = 18;
+        c.beginPath(); c.arc(LG_CX, LG_CY, LG_R + 7, 0, 7);
+        c.strokeStyle = C_LINE2; c.lineWidth = 2; c.stroke();
+        c.restore();
+        c.beginPath(); c.arc(LG_CX, LG_CY, LG_R + 15, 0, 7);
+        c.strokeStyle = 'rgba(228,168,30,.22)'; c.lineWidth = 1; c.stroke();
+        c.beginPath(); c.arc(LG_CX, LG_CY, LG_R + 7, Math.PI * 1.14, Math.PI * 1.86);
+        c.strokeStyle = C_LINE; c.lineWidth = 3; c.stroke();
+
+        /* ═══ ۳) نام برند ═══ */
+        gradText(((window.GA_BRAND && GA_BRAND.get().nameFa) || 'آکادمی گلف پات کلاب'),
+                 LG_CX, 286, '900', 50, TXT_TOP, TXT_BOT, 'center', .62, 16);
+        c.save(); c.direction = 'rtl';
+        gradText(((window.GA_BRAND && GA_BRAND.get().nameEn) || 'PUTT CLUB GOLF ACADEMY'),
+                 LG_CX, 324, '500', 19, MON_TOP, MON_BOT, 'center', .45, 10);
+        c.restore();
+
+        /* ═══ ۴) خط فصل ═══ */
+        goldRule(176, 904, 344, 2, '226,184,52', '180,130,26');
+        gradText('تقویم فصل  ' + D.fa(D.seasonYear), LG_CX, 386, '500', 24,
+                 MON_TOP, MON_BOT, 'center', .40, 9);
+
+        /* ═══ ۵) کارت رویداد بعدی ═══ */
+        const HX0 = 60, HY0 = 438, HX1 = 1020, HY1 = 636;
+        glassBox(HX0, HY0, HX1, HY1, 30);
+        {
+          /* تامبنیل دایره‌ای رویداد */
+          const TR = 76, TCX = 900, TCY = 537;
+          const tg = c.createRadialGradient(TCX, TCY, TR * .8, TCX, TCY, TR + 18);
+          tg.addColorStop(0, 'rgba(198,163,74,.55)'); tg.addColorStop(1, 'rgba(198,163,74,0)');
+          c.fillStyle = tg; c.fillRect(TCX - TR - 18, TCY - TR - 18, (TR + 18) * 2, (TR + 18) * 2);
+          circlePic(ballPic || panoPic, TCX, TCY, TR, true);
+          c.save(); c.shadowColor = 'rgba(228,168,30,.8)'; c.shadowBlur = 14;
+          c.beginPath(); c.arc(TCX, TCY, TR, 0, 7);
+          c.strokeStyle = C_LINE2; c.lineWidth = 2; c.stroke(); c.restore();
+          c.beginPath(); c.arc(TCX, TCY, TR + 6, 0, 7);
+          c.strokeStyle = 'rgba(228,168,30,.20)'; c.lineWidth = 1; c.stroke();
+
+          /* متن رویداد — راست‌چین */
+          const TX = 800;
+          txt('رویداد بعدی', TX, 464, '500', 22, '#e2c884', 'right');
+          gradText(nx2.title || '—', TX, 514, '900', 45, '#fff8c6', '#deb86e', 'right', .55, 15);
+          const dline = dateLine(nx2);
+          txt(dline, TX, 572, '500', 24, '#e2eae2', 'right');
+          /* آیکن ساعت برداری، سمت چپ خط تاریخ */
+          F('500', 24);
+          const dlw = c.measureText(dline).width;
+          const icx = TX - dlw - 24;
+          c.beginPath(); c.arc(icx, 564, 8, 0, 7);
+          c.strokeStyle = 'rgba(228,168,30,.9)'; c.lineWidth = 2; c.stroke();
+          c.beginPath(); c.moveTo(icx, 564); c.lineTo(icx, 558); c.moveTo(icx, 564); c.lineTo(icx + 4, 567);
+          c.strokeStyle = 'rgba(228,168,30,.9)'; c.lineWidth = 2; c.stroke();
+
+          /* شمارش معکوس */
+          gradText(D.fa(left0), 196, 508, '900', 78, TXT_TOP, TXT_BOT, 'center', .62, 17);
+          txt('روز تا شروع', 196, 566, '500', 19, '#c8b470', 'center');
+          const dv = c.createLinearGradient(0, 470, 0, 600);
+          dv.addColorStop(0, 'rgba(186,148,34,0)'); dv.addColorStop(.5, 'rgba(186,148,34,.42)');
+          dv.addColorStop(1, 'rgba(186,148,34,0)');
+          c.fillStyle = dv; c.fillRect(284, 470, 2, 130);
+        }
+
+        /* ═══ ۶) نوار رویداد دوم ═══ */
+        if (near[1]){
+          const e2 = near[1], EY0 = 668, EY1 = 754;
+          glassBox(60, EY0, 1020, EY1, 26);
+          const j3 = D.jalaliInfo(e2.d);
+          const d2 = Math.max(0, Math.ceil((e2.d - D.TODAY) / 86400000));
+          /* نشانگر سبز داخل کارت */
+          c.save();
+          c.shadowColor = 'rgba(40,205,150,.75)'; c.shadowBlur = 14;
+          rrect(988, EY0 + 24, 6, EY1 - EY0 - 48, 3); c.fillStyle = EMER; c.fill();
+          c.restore();
+          let line2 = D.fa(j3.dd) + ' ' + MONTHS[j3.mm - 1];
+          if (e2.timeFrom || e2.timeTo){
+            line2 += '  •  ساعت ' + (e2.timeFrom ? D.fa(e2.timeFrom) : '—');
+            if (e2.timeTo) line2 += ' تا ' + D.fa(e2.timeTo);
+          }
+          txt(e2.title || '—', 968, EY0 + 33, '700', 26, CREAM, 'right');
+          txt(line2, 968, EY0 + 66, '400', 18, '#dbe3d8', 'right');
+          gradText(D.fa(d2), 150, EY0 + 38, '900', 32, TXT_TOP, TXT_BOT, 'center', .5, 12);
+          txt('روز', 150, EY0 + 68, '500', 15, '#c8b470', 'center');
+        }
+
+        /* ═══ ۷) پنل تقویم ═══ */
+        const PT0 = 822, PT1 = 1372;
+        glassBox(60, PT0, 1020, PT1, 34);
+        const PYC = 866;
+        /* تیتر ماه — خطوط درخشان دو طرف */
+        goldRule(120, 448, PYC, 2, '226,184,52', '176,128,26');
+        goldRule(632, 960, PYC, 2, '226,184,52', '176,128,26');
+        [[444, PYC], [636, PYC]].forEach(([dx, dy]) => {
+          c.beginPath(); c.moveTo(dx, dy - 6); c.lineTo(dx + 6, dy);
+          c.lineTo(dx, dy + 6); c.lineTo(dx - 6, dy); c.closePath();
+          c.fillStyle = C_LINE; c.fill();
         });
+        gradText(MONTHS[mm - 1] + ' ' + D.fa(D.seasonYear), W / 2, PYC + 11, '700', 33,
+                 MON_TOP, MON_BOT, 'center', .62, 14);
+        goldRule(108, 972, 884, 1, '186,148,34', '150,110,20');
+
+        /* سرستون روزهای هفته — شنبه راست‌ترین */
+        const CW = 118, GAPC = 10, PITCHC = CW + GAPC, GXC = 96;
+        const colx = c2 => GXC + (6 - c2) * PITCHC;
+        const WK = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
+        WK.forEach((wn, wi) => {
+          txt(wn, colx(wi) + CW / 2, 902, '500', 18, wi === 6 ? '#e2c884' : CREAM, 'center');
+        });
+
+        /* خانه‌ها + اعداد */
+        const ROW0 = 920, CH = 78, PITCHY = 88;
+        const rowy = r2 => ROW0 + r2 * PITCHY;
+        for (let dn = 1; dn <= dim; dn++){
+          const idx = dow + dn - 1, r2 = Math.floor(idx / 7), c2 = idx % 7;
+          if (r2 > 4) continue;
+          const x0 = colx(c2), y0 = rowy(r2), cx = x0 + CW / 2, cy = y0 + CH / 2;
+          const isToday = (todayJ.yy === D.seasonYear && todayJ.mm === mm && dn === todayJ.dd);
+          const hits = byDay[dn] || [];
+          if (isToday){
+            c.save();
+            c.shadowColor = 'rgba(40,205,150,.55)'; c.shadowBlur = 22;
+            rrect(x0 - 10, y0 - 10, CW + 20, CH + 20, 22);
+            c.fillStyle = 'rgba(34,197,143,.20)'; c.fill(); c.restore();
+            rrect(x0, y0, CW, CH, 17); c.fillStyle = 'rgba(13,84,54,.96)'; c.fill();
+            c.save(); c.shadowColor = 'rgba(255,245,150,.85)'; c.shadowBlur = 14;
+            rrect(x0, y0, CW, CH, 17); c.strokeStyle = C_LINE; c.lineWidth = 2; c.stroke(); c.restore();
+            gradText(D.fa(dn), cx, cy + 7, '900', 31, '#fff8c8', '#e2c060', 'center', .6, 12);
+            c.beginPath(); c.arc(cx, cy + 24, 3.4, 0, 7);
+            c.fillStyle = 'rgba(150,240,190,.98)'; c.fill();
+            continue;
+          }
+          rrect(x0, y0, CW, CH, 17);
+          c.fillStyle = 'rgba(255,250,236,.030)'; c.fill();
+          c.strokeStyle = hits.length ? 'rgba(226,184,52,.42)' : 'rgba(226,184,52,.11)';
+          c.lineWidth = hits.length ? 1.8 : 1; c.stroke();
+          const isFri = (c2 === 6);
+          txt(D.fa(dn), cx, cy + (hits.length ? 4 : 9), isFri ? '700' : '500', 27,
+              isFri ? '#e2c884' : CREAM, 'center');
+          if (hits.length){
+            c.beginPath(); c.arc(cx, cy + 22, 2.8, 0, 7);
+            c.fillStyle = '#e2b834'; c.fill();
+          }
+        }
+
+        /* ═══ ۸) فوتر ═══ */
+        goldRule(292, 788, 1804, 2, '226,184,52', '178,128,24');
+        gradText(((window.GA_BRAND && GA_BRAND.host()) || 'puttclub.ir'),
+                 W / 2, 1862, '900', 44, FOOT_TOP, FOOT_BOT, 'center', .55, 15);
+        const ig = ((window.GA_BRAND && GA_BRAND.get && GA_BRAND.get().instagram) || 'puttclub').replace(/^@/, '');
+        txt('اینستاگرام  @' + ig, W / 2, 1906, '500', 26, '#e9eef0', 'center', 960);
       });
     });
 

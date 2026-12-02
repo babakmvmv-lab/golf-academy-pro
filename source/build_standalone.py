@@ -25,6 +25,7 @@ SIZES = {
     'open_swing.webp':  (1100, 82),
     'open_sky.webp':    (1100, 82),
     'open_hole.webp':    (1100, 82),
+    'story_bg.webp':    (1080, 86),   # STORY_DESIGN_V13 — پس‌زمینهٔ استوری
 }
 
 def img_uri(name):

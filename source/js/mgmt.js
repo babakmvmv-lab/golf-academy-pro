@@ -5215,15 +5215,47 @@
             ${dt.complete ? '<span class="chip green" style="font-size:9.5px">✔ کامل</span>' : '<span class="chip dim" style="font-size:9.5px">در جریان</span>'}
             <button type="button" class="btn sm ghost" data-dayout="${dt.idx}" style="font-size:9.5px;padding:3px 9px;margin-inline-start:auto" title="خروجی این روز (PNG)">⬇ خروجی این روز</button>
           </div>
-          ${dt.rows.filter(r => !r.withdrawn).length ? `<table class="tbl" style="width:100%;font-size:11.5px">
-            <thead><tr><th style="width:40px">#</th><th>بازیکن</th><th>ضربه</th><th>پار</th><th>±</th></tr></thead>
-            <tbody>${dt.rows.filter(r => !r.withdrawn).slice(0, 12).map(r => `<tr>
-              <td class="num">${medals[r.rank - 1] || D.fa(r.rank)}</td>
-              <td>${esc(r.name)}</td>
-              <td class="num" style="font-weight:800">${D.fa(r.total)}</td>
-              <td class="num" style="color:var(--muted)">${D.fa(r.par)}</td>
-              <td style="text-align:center">${diffChip(r.diff)}</td>
-            </tr>`).join('')}</tbody></table>` : '<div style="font-size:11px;color:var(--muted)">هنوز ضربه‌ای برای این روز ثبت نشده است.</div>'}
+          ${(() => {
+            /* DAY_BLOCK_LIVE_V1 — دو ایراد در این بلوک:
+               ۱) فقط dt.rows (کارت‌های ثبت‌نهایی‌شده) نمایش داده می‌شد و کارت‌های
+                  «در جریان» (پیش‌نویس) هیچ‌جا در این جدول نمی‌آمدند.
+               ۲) slice(0,12) با ۲۰ بازیکن ۸ نفر را حذف می‌کرد.
+               حالا ردیف‌های همین روز از موتورِ bridged (کارت رسمی + پیش‌نویس)
+               گرفته می‌شود و همه می‌آیند؛ ناقص‌ها با «۳/۹» علامت می‌خورند. */
+            const dayRowsAll = dt.rows.filter(r => !r.withdrawn);
+            const liveOfDay = liveInfo.filter(x => x.day === dt.idx);
+            const pendOfDay = liveOfDay.filter(x => !x.final);
+            const liveNames = {};
+            liveOfDay.forEach(x => { liveNames[String(x.pid)] = x; });
+            if (!dayRowsAll.length) return '<div style="font-size:11px;color:var(--muted)">هنوز ضربه‌ای برای این روز ثبت نشده است.</div>';
+            return `<table class="tbl" style="width:100%;font-size:11.5px">
+              <thead><tr><th style="width:40px">#</th><th>بازیکن</th><th>ضربه</th><th>پار</th><th>±</th><th style="width:64px">میدان</th></tr></thead>
+              <tbody>${dayRowsAll.map(r => {
+                const lv = liveNames[String(r.pid)];
+                const partial = lv && !lv.final && r.nH < dt.holeIds.length;
+                const mark = r.nH < dt.holeIds.length
+                  ? `<span class="chip" style="font-size:9px;padding:1px 6px;background:rgba(212,175,55,.14);border:1px solid rgba(212,175,55,.4);color:var(--gold-l)">${D.fa(r.nH)}/${D.fa(dt.holeIds.length)}</span>`
+                  : '<span class="chip green" style="font-size:9px;padding:1px 6px">✔</span>';
+                return `<tr>
+                  <td class="num">${medals[r.rank - 1] || D.fa(r.rank)}</td>
+                  <td>${esc(r.name)}${partial ? ' <span style="font-size:9.5px;color:var(--muted)">— در جریان</span>' : ''}</td>
+                  <td class="num" style="font-weight:800">${D.fa(r.total)}</td>
+                  <td class="num" style="color:var(--muted)">${D.fa(r.par)}</td>
+                  <td style="text-align:center">${diffChip(r.diff)}</td>
+                  <td style="text-align:center">${mark}</td>
+                </tr>`;
+              }).join('')}</tbody></table>`
+              + (() => {
+                  if (!pendOfDay.length) return '';
+                  /* ناقص‌ها اول — چون آن‌ها هستند که «در جریان»ند و کاربر دنبالشان است */
+                  const sorted = pendOfDay.slice().sort((a, b) => (a.holes - b.holes) || (a.need - b.need));
+                  const names = sorted.slice(0, 5).map(x => esc(nameOf(x.pid)) + ' (' + D.fa(x.holes) + ' از ' + D.fa(x.need) + ')').join(' • ');
+                  const rest = sorted.length > 5 ? ' و ' + D.fa(sorted.length - 5) + ' نفر دیگر' : '';
+                  const doneN = pendOfDay.filter(x => x.holes >= x.need).length;
+                  const partN = pendOfDay.length - doneN;
+                  return `<div style="font-size:10.5px;color:var(--muted);margin-top:6px;line-height:1.9">⏳ <b>${D.fa(pendOfDay.length)}</b> کارت در انتظار «ثبت نهایی»${partN ? ` — ${D.fa(partN)} ناقص` : ''}${doneN ? ` • ${D.fa(doneN)} کامل` : ''} — ${names}${rest}</div>`;
+                })()
+          })()}
         </div>`).join('')}` : ''}
         <div class="table-wrap tr-table"><table class="tbl" style="width:100%;margin-top:14px">
           <thead><tr><th style="width:54px">رتبه</th><th>بازیکن</th><th>میدان</th><th>${multi ? 'مجموع کل' : 'مجموع ضربه'}</th><th>${multi ? 'پار کل' : 'مجموع پار'}</th><th>نسبت به پار</th><th>امتیاز</th><th data-no-pdf style="width:158px">اقدام (بعد ثبت)</th></tr></thead>

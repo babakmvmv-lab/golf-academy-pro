@@ -4541,115 +4541,220 @@
         }
       };
 
-      /* پس‌زمینهٔ تیره + هاله‌های طلایی */
-      const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0a0f16'); g.addColorStop(.55, '#0d1420'); g.addColorStop(1, '#0a0f16');
-      c.fillStyle = g; c.fillRect(0, 0, W, H);
-      const rg = (x, y, r, a) => { const rr = c.createRadialGradient(x, y, 0, x, y, r); rr.addColorStop(0, 'rgba(212,175,55,' + a + ')'); rr.addColorStop(1, 'rgba(212,175,55,0)'); c.fillStyle = rr; c.fillRect(x - r, y - r, r * 2, r * 2); };
-      rg(930, 120, 420, .14); rg(120, 1740, 460, .12); rg(540, 960, 700, .05);
-      const tg = c.createLinearGradient(0, 0, W, 0); tg.addColorStop(0, '#7a5f17'); tg.addColorStop(.25, GOLD); tg.addColorStop(.5, '#f7e7ac'); tg.addColorStop(.75, GOLD); tg.addColorStop(1, '#7a5f17');
-      c.fillStyle = tg; c.fillRect(0, 0, W, 14);
+      /* ═══ STORY_DESIGN_V13 — نتایج مسابقه هم‌خانوادهٔ تقویم و سکو ═══
+         قبلاً گرادیان آبی #0a0f16 + کارت‌های قدیمی بود و کنار دو استوری دیگر
+         مثل یک برند جدا دیده می‌شد. حالا همان پس‌زمینهٔ اثر، نوار طلایی،
+         کادر شیشه‌ای با پخش نور و متن گرادیان طلایی.
+         STORY_V13_BG_V1: پس‌زمینه همیشه کشیده می‌شود (تصویر اثر یا گرادیان). */
+      const V13 = window.STORY_V13 || null;
+      const paintBg = img => {
+        if (V13){ try { return V13.bg(c, W, H, img); } catch (e) {} }
+        try {
+          const g = c.createLinearGradient(0, 0, W * .35, H);
+          g.addColorStop(0, '#04140c'); g.addColorStop(.5, '#07200f'); g.addColorStop(1, '#020a06');
+          c.fillStyle = g; c.fillRect(0, 0, W, H);
+        } catch (e) { c.fillStyle = '#05170e'; c.fillRect(0, 0, W, H); }
+        return true;
+      };
+      const paintBar = () => {
+        if (V13){ try { return V13.topBar(c, W); } catch (e) {} }
+        c.fillStyle = '#c9a227'; c.fillRect(0, 0, W, 14);
+      };
+      /* متن گرادیان طلایی + هاله (همان gradText تقویم) */
+      const gradText = (t2, x, y, w2, px, top, bot, align, glowA, glowR) => {
+        t2 = String(t2 == null ? '' : t2);
+        F(w2, px);
+        try { c.textAlign = align || 'center'; } catch (e) {}
+        try { c.textBaseline = 'alphabetic'; } catch (e) {}
+        try { c.direction = 'rtl'; } catch (e) {}
+        try { t2 = t2.replace(/[\u06F0-\u06F9]+/g, m => '\u2066' + m + '\u2069'); } catch (e) {}
+        let asc = px * .8, desc = px * .2;
+        try {
+          const m = c.measureText(t2);
+          if (m && isFinite(m.actualBoundingBoxAscent)) asc = m.actualBoundingBoxAscent || asc;
+          if (m && isFinite(m.actualBoundingBoxDescent)) desc = m.actualBoundingBoxDescent || desc;
+        } catch (e) {}
+        let paint = top;
+        try {
+          const lg2 = c.createLinearGradient(0, y - asc, 0, y + desc);
+          lg2.addColorStop(0, top); lg2.addColorStop(1, bot);
+          paint = lg2;
+        } catch (e) { paint = top; }
+        if (glowR){
+          try {
+            c.save();
+            c.shadowColor = 'rgba(228,168,30,' + (glowA == null ? .85 : glowA) + ')';
+            c.shadowBlur = glowR; c.fillStyle = paint; c.fillText(t2, x, y);
+            c.restore();
+          } catch (e) { try { c.restore(); } catch (e2) {} }
+        }
+        try { c.fillStyle = paint; c.fillText(t2, x, y); }
+        catch (e) { c.fillStyle = GL; c.fillText(t2, x, y); }
+      };
+      const glassBox = (x0, y0, x1, y1, r) => {
+        if (V13){ try { return V13.glass(c, rrect, x0, y0, x1, y1, r); } catch (e) {} }
+        rrect(x0, y0, x1 - x0, y1 - y0, r); c.fillStyle = 'rgba(3,15,9,.90)'; c.fill();
+        c.strokeStyle = '#facd52'; c.lineWidth = 2; c.stroke();
+      };
+      const goldRule = (x0, x1, y, th) => {
+        if (V13){ try { return V13.rule(c, x0, x1, y, th); } catch (e) {} }
+        c.fillStyle = 'rgba(226,184,52,1)'; c.fillRect(x0, y, x1 - x0, th);
+      };
 
       const drawRest = () => {
         const doneLogo = () => {
-          c.save(); c.beginPath(); c.arc(W / 2, 172, 82, 0, 7); c.lineWidth = 6; c.strokeStyle = GOLD; c.stroke(); c.restore();
-          txt(((window.GA_BRAND && GA_BRAND.get().nameFa) || 'آکادمی گلف پات کلاب'), W / 2, 308, 900, 46, GL);
-          txt(((window.GA_BRAND && GA_BRAND.get().nameEn) || 'PUTT CLUB GOLF ACADEMY').toUpperCase().split('').join(' '), W / 2, 352, 400, 21, 'rgba(212,175,55,.75)');
-          c.strokeStyle = 'rgba(212,175,55,.45)'; c.lineWidth = 2; c.beginPath(); c.moveTo(240, 386); c.lineTo(W - 240, 386); c.stroke();
-          txt('🏁 گزارش پایانی مسابقه', W / 2, 446, 700, 27, MUT);
-          txt('«' + t[1] + '»', W / 2, 512, 900, 58, FG, 'center', 980);
+          /* ═══ STORY_DESIGN_V13 — هدر عیناً مثل تقویم و سکو ═══ */
+          if (V13 && V13.logo){ try { V13.logo(c, W, logoPic, W / 2, 152, 70); } catch (e) {} }
+          else {
+            c.save(); c.beginPath(); c.arc(W / 2, 172, 82, 0, 7); c.lineWidth = 6; c.strokeStyle = GOLD; c.stroke(); c.restore();
+          }
+          gradText(((window.GA_BRAND && GA_BRAND.get().nameFa) || 'آکادمی گلف پات کلاب'),
+                   W / 2, 286, '900', 50, '#fce89e', '#ccac52', 'center', .62, 16);
+          gradText(((window.GA_BRAND && GA_BRAND.get().nameEn) || 'PUTT CLUB GOLF ACADEMY'),
+                   W / 2, 324, '500', 19, '#f4da82', '#c4a040', 'center', .45, 10);
+          goldRule(176, 904, 344, 2);
+          gradText('🏁 گزارش پایانی مسابقه', W / 2, 386, '500', 24, '#f4da82', '#c4a040', 'center', .40, 9);
+          gradText('«' + t[1] + '»', W / 2, 452, '900', 54, '#fce89e', '#ccac52', 'center', .55, 14);
 
           /* STORY_ERROR_GUARD — هر خطای نقاشی نباید کاربر را با عکس نیمه‌کاره تنها بگذارد */
           try {
             const chips = [['📅 تاریخ', dateF], ['⛳ زمین مسابقه', courseF], ['👥 شرکت‌کنندگان', fa(partsN) + ' نفر']];
             chips.forEach((ch, i) => {
-              const cw = 316, gap = 30, x0 = (W - (cw * 3 + gap * 2)) / 2, x = x0 + i * (cw + gap), y = 566;
-              c.fillStyle = 'rgba(255,255,255,.035)'; c.strokeStyle = 'rgba(212,175,55,.32)'; c.lineWidth = 2;
-              rrect(x, y, cw, 118, 22); c.fill(); c.stroke();
-              txt(ch[0], x + cw / 2, y + 42, 500, 22, MUT);
-              txt(ch[1], x + cw / 2, y + 88, 800, 30, GL, 'center', cw - 26);
+              const cw = 304, gap = 26, x0 = (W - (cw * 3 + gap * 2)) / 2, x = x0 + i * (cw + gap), y = 506;
+              glassBox(x, y, x + cw, y + 112, 24);
+              txt(ch[0], x + cw / 2, y + 40, 500, 21, '#d9c9a4');
+              gradText(ch[1], x + cw / 2, y + 86, '800', 29, '#fce89e', '#ccac52', 'center', .35, 8);
             });
 
+            /* ═══ STORY_PODIUM_V13 — سه سکوی شیشه‌ای با پخش نور، هم‌خانوادهٔ استوری سکو ═══ */
             const top3 = list2.length >= 3 ? [list2[2], list2[0], list2[1]] : list2.slice(0, 2).reverse();
             if (top3.length){
-              const cardW = 316, baseY = 760;
+              const cardW = 300, gapP = 26;
+              const baseY = 648;
+              const FLOOR = baseY + 392;          /* کف مشترک سه سکو */
+              const x0p = (W - (cardW * top3.length + gapP * (top3.length - 1))) / 2;
               top3.forEach((r, i) => {
                 const is1 = r.rank === 1;
-                const chH = is1 ? 400 : 340, cw = cardW;
-                const x = (W - (cardW * top3.length + 30 * (top3.length - 1))) / 2 + i * (cardW + 30);
-                const y = baseY + (is1 ? 0 : 46);
-                c.fillStyle = is1 ? 'rgba(212,175,55,.10)' : 'rgba(255,255,255,.03)';
-                c.strokeStyle = is1 ? 'rgba(212,175,55,.8)' : 'rgba(255,255,255,.09)'; c.lineWidth = is1 ? 3.5 : 2;
-                rrect(x, y, cw, chH, 26); c.fill(); c.stroke();
-                txt(medals[r.rank - 1] || fa(r.rank), x + cw / 2, y + (is1 ? 92 : 76), 400, is1 ? 74 : 58, FG);
-                txt(r.name, x + cw / 2, y + (is1 ? 152 : 126), 800, 33, FG, 'center', cw - 24);
-                txt(fa(r.total), x + cw / 2, y + (is1 ? 234 : 190), 900, is1 ? 64 : 52, GL);
-                const dw = 120, dh = 46, dx = x + cw / 2 - dw / 2, dy = y + (is1 ? 262 : 212);
-                const dcol = r.diff < 0 ? '#1ebb8a' : r.diff > 0 ? '#e53935' : '#7d8794';
-                c.fillStyle = dcol + '22'; c.strokeStyle = dcol + '99'; c.lineWidth = 2; rrect(dx, dy, dw, dh, 23); c.fill(); c.stroke();
-                txt(r.diff === 0 ? 'E' : (r.diff > 0 ? '+' : '−') + fa(Math.abs(r.diff)), x + cw / 2, dy + 33, 800, 26, r.diff < 0 ? '#7ee8b8' : r.diff > 0 ? '#ffb0b0' : MUT);
-                const pw = 150, py = dy + dh + 14;
-                c.fillStyle = 'rgba(212,175,55,.13)'; c.strokeStyle = 'rgba(212,175,55,.5)'; c.lineWidth = 2; rrect(x + cw / 2 - pw / 2, py, pw, 46, 23); c.fill(); c.stroke();
-                txt(fa(r.pts) + ' امتیاز', x + cw / 2, py + 32, 800, 24, GL);
+                /* STORY_PODIUM_STEPS — پلهٔ واقعی: ۱ بلندترین، ۲ متوسط، ۳ کوتاه */
+                const chH = is1 ? 392 : (r.rank === 2 ? 344 : 312), cw = cardW;
+                const x = x0p + i * (cardW + gapP);
+                const y = FLOOR - chH;
+                /* پله: ۱ وسط و بلندتر، ۲ و ۳ پایین‌تر */
+                glassBox(x, y, x + cw, y + chH, 26);
+                if (is1){
+                  /* درخشش طلایی مخصوص رتبهٔ ۱ */
+                  try {
+                    c.save(); rrect(x, y, cw, chH, 26); c.clip();
+                    const gg = c.createLinearGradient(0, y, 0, y + chH);
+                    gg.addColorStop(0, 'rgba(226,184,52,.20)'); gg.addColorStop(.55, 'rgba(226,184,52,.05)');
+                    gg.addColorStop(1, 'rgba(226,184,52,0)');
+                    c.fillStyle = gg; c.fillRect(x, y, cw, chH);
+                    c.restore();
+                  } catch (e) { try { c.restore(); } catch (e2) {} }
+                }
+                /* مدال */
+                /* STORY_MEDAL_V13 — ایموجی صریح بر اساس رتبه (نه index آرایه؛ چون
+                   ترتیب نمایش [۳،۱،۲] است و رنگ مدال باید با rank هم‌خوان باشد). */
+                const medalIcon = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : '🥉';
+                gradText(medalIcon, x + cw / 2, y + (is1 ? 88 : 74),
+                         '400', is1 ? 68 : 54, is1 ? '#ffe38a' : '#f0e8d6', is1 ? '#c4a040' : '#b8c2cc', 'center', .5, 12);
+                /* نام */
+                txt(r.name, x + cw / 2, y + (is1 ? 142 : 118), 800, 30, '#f0e8d6', 'center', cw - 26);
+                /* ضربهٔ کل — عدد بزرگ طلایی */
+                gradText(fa(r.total), x + cw / 2, y + (is1 ? 222 : 178), '900', is1 ? 62 : 50,
+                         '#fce89e', '#ccac52', 'center', .55, 14);
+                /* ±پار */
+                const dw = 116, dh = 44, dx = x + cw / 2 - dw / 2, dy = y + (is1 ? 250 : 198);
+                const dcol = r.diff < 0 ? '40,205,150' : r.diff > 0 ? '229,57,53' : '125,135,148';
+                c.fillStyle = 'rgba(' + dcol + ',.13)'; c.strokeStyle = 'rgba(' + dcol + ',.60)';
+                c.lineWidth = 2; rrect(dx, dy, dw, dh, 22); c.fill(); c.stroke();
+                txt(r.diff === 0 ? 'E' : (r.diff > 0 ? '+' : '−') + fa(Math.abs(r.diff)),
+                    x + cw / 2, dy + 31, 800, 25, r.diff < 0 ? '#7ee8b8' : r.diff > 0 ? '#ffb0b0' : '#9aa7b5');
+                /* امتیاز فصل */
+                const pw = 156, ph = 46, py = dy + dh + 14;
+                c.fillStyle = 'rgba(226,184,52,.13)'; c.strokeStyle = 'rgba(226,184,52,.55)';
+                c.lineWidth = 2; rrect(x + cw / 2 - pw / 2, py, pw, ph, 23); c.fill(); c.stroke();
+                gradText(fa(r.pts) + ' امتیاز', x + cw / 2, py + 31, '800', 23, '#fce89e', '#ccac52', 'center', .30, 0);
               });
             } else {
-              txt('نتایج این مسابقه هنوز ثبت نهایی نشده', W / 2, 860, 600, 30, MUT);
-              txt('پس از پایان، جدول رتبه‌بندی همین‌جا می‌آید ⛳', W / 2, 910, 500, 24, 'rgba(139,150,164,.6)');
+              glassBox(60, 700, 1020, 900, 30);
+              gradText('نتایج این مسابقه هنوز ثبت نهایی نشده', W / 2, 790, '700', 30, '#fce89e', '#ccac52', 'center', .35, 9);
+              txt('پس از پایان، جدول رتبه‌بندی همین‌جا می‌آید ⛳', W / 2, 850, 500, 24, '#9aa7b5');
             }
 
-            /* ═══ سایر رتبه‌ها — LIST_FIT_V1 ═══
-               باگ قبلی: چیدمان ثابت برای ۸ نفر بود و از y=1760 (خط فوتر) بیرون می‌زد.
-               در مسابقهٔ ۲۰ نفره ردیف‌های ۷ و ۸ روی puttclub.ir و اینستاگرام می‌افتادند.
-               حالا: ارتفاع ردیف از فضای موجود محاسبه می‌شود؛ تا ۱۲ نفر یک‌ستونی،
-               بیشتر دو‌ستونی — هر تعداد بازیکن داخل کادر می‌ماند. */
+            /* ═══ STORY_RESULTS_LIST_V13 — جدول بقیهٔ رتبه‌ها ═══
+               در یک کادر شیشه‌ای V13 تا با کارت‌های بالا هم‌خانواده باشد.
+               ارتفاع ردیف از فضای واقعی محاسبه می‌شود: با ۲۰ نفر دوستونه،
+               با تعداد کم یک‌ستونی — هیچ ردیفی از کادر بیرون نمی‌زند. */
             const rest = list2.slice(3);
             if (rest.length){
-              const FOOT_Y = H - 118 - 42;
-              const LIST_TOP = 1240, LIST_BOT = FOOT_Y - 26;
-              const HEAD_H = 54;
-              const COLS_N = rest.length > 12 ? 2 : 1;
+              const BOX_X0 = 60, BOX_X1 = W - 60;
+              const BOX_Y0 = top3.length ? 1108 : 940;
+              const FOOT_LINE = H - 118 - 46;
+              const BOX_Y1 = FOOT_LINE - 22;
+              glassBox(BOX_X0, BOX_Y0, BOX_X1, BOX_Y1, 30);
+              gradText('سایر رتبه‌ها', W / 2, BOX_Y0 + 44, '700', 25, '#f4da82', '#c4a040', 'center', .35, 8);
+              goldRule(BOX_X0 + 40, BOX_X1 - 40, BOX_Y0 + 62, 2);
+
+              const IN_X0 = BOX_X0 + 18, IN_X1 = BOX_X1 - 18;
+              const HEAD_Y = BOX_Y0 + 96;
+              const LIST_TOP = HEAD_Y + 14;
+              const LIST_BOT = BOX_Y1 - 16;
+              const COLS_N = rest.length > 10 ? 2 : 1;
               const perCol = Math.ceil(rest.length / COLS_N);
-              const avail = LIST_BOT - LIST_TOP - HEAD_H - 14;
-              const rowH = Math.max(40, Math.min(66, Math.floor(avail / perCol)));
-              const fs = rowH >= 58 ? 26 : rowH >= 50 ? 23 : 20;
-              const COL_W = COLS_N === 2 ? 470 : 940;
-              const colLeft = c2 => (COLS_N === 2 && c2 === 0) ? 550 : 60;
-              const rankX = c2 => colLeft(c2) + COL_W - 40;
-              const nameX = c2 => colLeft(c2) + COL_W * 0.62;
-              const totX  = c2 => colLeft(c2) + COL_W * 0.36;
-              const diffX = c2 => colLeft(c2) + COL_W * 0.21;
-              const ptsX  = c2 => colLeft(c2) + COL_W * 0.06;
-              const yh = LIST_TOP + 22;
+              const avail = LIST_BOT - LIST_TOP;
+              const rowH = Math.max(34, Math.min(60, Math.floor(avail / perCol)));
+              const fs = rowH >= 52 ? 25 : rowH >= 44 ? 22 : rowH >= 38 ? 19 : 17;
+              const COL_GAP = 26;
+              const COL_W = COLS_N === 2 ? (IN_X1 - IN_X0 - COL_GAP) / 2 : (IN_X1 - IN_X0);
+              const colLeft = c2 => (COLS_N === 2 && c2 === 0) ? IN_X0 + COL_W + COL_GAP : IN_X0;
+              const rankX = c2 => colLeft(c2) + COL_W - 46;
+              const nameX = c2 => colLeft(c2) + COL_W * 0.60;
+              const totX  = c2 => colLeft(c2) + COL_W * 0.33;
+              const diffX = c2 => colLeft(c2) + COL_W * 0.18;
+              const ptsX  = c2 => colLeft(c2) + COL_W * 0.05;
               for (let c2 = 0; c2 < COLS_N; c2++){
-                txt('رتبه', rankX(c2), yh, 800, 19, MUT, 'center');
-                txt('بازیکن', nameX(c2), yh, 800, 19, MUT, 'center');
-                txt('ضربه', totX(c2), yh, 800, 19, MUT, 'center');
-                txt('±پار', diffX(c2), yh, 800, 19, MUT, 'center');
-                txt('امتیاز', ptsX(c2), yh, 800, 19, MUT, 'center');
-                c.strokeStyle = 'rgba(212,175,55,.4)'; c.lineWidth = 2;
-                c.beginPath(); c.moveTo(colLeft(c2) + 12, yh + 12); c.lineTo(colLeft(c2) + COL_W - 12, yh + 12); c.stroke();
+                txt('رتبه', rankX(c2), HEAD_Y, 700, 18, '#d9c9a4', 'center');
+                txt('بازیکن', nameX(c2), HEAD_Y, 700, 18, '#d9c9a4', 'center');
+                txt('ضربه', totX(c2), HEAD_Y, 700, 18, '#d9c9a4', 'center');
+                txt('±پار', diffX(c2), HEAD_Y, 700, 18, '#d9c9a4', 'center');
+                txt('امتیاز', ptsX(c2), HEAD_Y, 700, 18, '#d9c9a4', 'center');
               }
               rest.forEach((r, i) => {
                 const c2 = COLS_N === 2 ? Math.floor(i / perCol) : 0;
                 const rowInCol = COLS_N === 2 ? i % perCol : i;
                 if (rowInCol >= perCol) return;
-                const yr = LIST_TOP + HEAD_H + 14 + rowInCol * rowH + rowH - 14;
+                const yr = LIST_TOP + rowInCol * rowH + rowH * 0.68;
                 if (rowInCol % 2 === 0){
-                  c.fillStyle = 'rgba(255,255,255,.028)';
-                  rrect(colLeft(c2) + 10, yr - rowH + 8, COL_W - 20, rowH - 6, 13); c.fill();
+                  c.fillStyle = 'rgba(226,184,52,.055)';
+                  rrect(colLeft(c2) + 4, yr - rowH * 0.62, COL_W - 8, rowH - 4, 11); c.fill();
                 }
-                txt(fa(r.rank), rankX(c2), yr, 700, fs, MUT, 'center');
-                txt(r.name, nameX(c2), yr, r.rank <= 5 ? 800 : 600, fs, FG, 'center', COL_W * 0.5);
-                txt(fa(r.total), totX(c2), yr, 800, fs, GL, 'center');
-                txt(r.diff === 0 ? 'E' : (r.diff > 0 ? '+' : '−') + fa(Math.abs(r.diff)), diffX(c2), yr, 800, fs - 1, r.diff < 0 ? '#7ee8b8' : r.diff > 0 ? '#ffb0b0' : MUT, 'center');
-                txt(fa(r.pts), ptsX(c2), yr, 700, fs, GL, 'center');
+                txt(fa(r.rank), rankX(c2), yr, 700, fs, '#b9a97f', 'center');
+                txt(r.name, nameX(c2), yr, r.rank <= 5 ? 800 : 600, fs, '#f0e8d6', 'center', COL_W * 0.52);
+                gradText(fa(r.total), totX(c2), yr, '800', fs, '#fce89e', '#ccac52', 'center', .22, 0);
+                txt(r.diff === 0 ? 'E' : (r.diff > 0 ? '+' : '−') + fa(Math.abs(r.diff)),
+                    diffX(c2), yr, 800, Math.max(14, fs - 2),
+                    r.diff < 0 ? '#7ee8b8' : r.diff > 0 ? '#ffb0b0' : '#9aa7b5', 'center');
+                txt(fa(r.pts), ptsX(c2), yr, 700, fs, '#e2c87e', 'center');
               });
             }
 
+            /* ═══ STORY_FOOTER_V13 — همان فوتر طلاییِ درخشان تقویم ═══ */
             const fy = H - 118;
-            c.strokeStyle = 'rgba(212,175,55,.45)'; c.lineWidth = 2; c.beginPath(); c.moveTo(120, fy - 42); c.lineTo(W - 120, fy - 42); c.stroke();
-            txt(((window.GA_BRAND && GA_BRAND.host()) || 'puttclub.ir'), W / 2, fy + 8, 800, 34, GL);
-            txt(socLine, W / 2, fy + 58, 500, 24, MUT, 'center', 960);
-            txt(((window.GA_BRAND && GA_BRAND.get().nameFa) || '') + ' — نتیجهٔ کامل در سایت', W / 2, H - 24, 400, 19, 'rgba(139,150,164,.65)');
+            goldRule(292, 788, fy - 44, 2);
+            try {
+              F('900', 44);
+              const lg = c.createLinearGradient(0, fy - 30, 0, fy + 14);
+              lg.addColorStop(0, '#ecc66c'); lg.addColorStop(1, '#aa842e');
+              c.save(); c.shadowColor = 'rgba(228,168,30,.6)'; c.shadowBlur = 14;
+              c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+              c.fillStyle = lg; c.fillText(((window.GA_BRAND && GA_BRAND.host()) || 'puttclub.ir'), W / 2, fy + 12);
+              c.restore();
+            } catch (e) { txt(((window.GA_BRAND && GA_BRAND.host()) || 'puttclub.ir'), W / 2, fy + 12, 900, 44, '#ecc66c'); }
+            /* BIDI_FIX — «@» باید سمت چپ هندل بماند؛ با LRI/PDI ایزوله می‌شود */
+            const socSafe = String(socLine).replace(/(@[A-Za-z0-9._-]+)/g, '\u2066$1\u2069');
+            txt(socSafe, W / 2, fy + 62, 500, 25, '#e9eef0', 'center', 960);
+            txt(((window.GA_BRAND && GA_BRAND.get().nameFa) || '') + ' — نتیجهٔ کامل در سایت', W / 2, H - 22, 400, 18, 'rgba(200,190,165,.55)');
             save(cvs);
           } catch (err) {
             try { console.error('[story:report]', err); } catch (e) {}
@@ -4657,17 +4762,30 @@
             finish();
           }
         };
-        const img = new Image();
-        let drew = false;
-        const drawImg = () => {
-          if (drew) return; drew = true;
-          c.save(); c.beginPath(); c.arc(W / 2, 172, 76, 0, 7); c.clip();
-          try { c.drawImage(img, W / 2 - 76, 172 - 76, 152, 152); } catch (e) { c.fillStyle = '#111c2a'; c.fill(); }
-          c.restore();
+        /* ═══ STORY_DRAW_COORD_V1 — لوگو و پس‌زمینه Settle می‌شوند، سپس به ترتیب قطعی ═══
+           BUGFIX: قبلاً پس‌زمینه هرگز در این استوری کشیده نمی‌شد (کد قدیمی فقط لوگو
+           را می‌کشید) و روی سایت نتیجه با گرادیان آبی بی‌ربط می‌آمد. */
+        let logoPic = null, logoSettled = false, bgPic = null, bgSettled = false, started = false;
+        const start = () => {
+          if (started || !logoSettled || !bgSettled) return;
+          started = true;
+          paintBg(bgPic);       /* ۱) پس‌زمینه — همیشه */
+          paintBar();           /* ۲) نوار طلایی بالا */
+          doneLogo();           /* ۳) لوگو + هدر + محتوا */
         };
-        img.onload = () => { drawImg(); doneLogo(); };
-        img.onerror = () => { if (!drew){ drew = true; c.save(); c.beginPath(); c.arc(W / 2, 172, 76, 0, 7); c.fillStyle = '#111c2a'; c.fill(); c.clip(); c.textAlign = 'center'; c.fillStyle = GL; c.font = '64px serif'; c.fillText('⛳', W / 2, 196); c.restore(); } doneLogo(); };
+        const img = new Image();
+        img.onload = () => { logoPic = img; logoSettled = true; start(); };
+        img.onerror = () => { logoSettled = true; start(); };
         img.src = (window.GA_BRAND && GA_BRAND.logoUrl()) || 'assets/puttclub_logo.webp';
+
+        const bgi = new Image();
+        bgi.onload = () => { bgPic = bgi; bgSettled = true; start(); };
+        bgi.onerror = () => { bgSettled = true; start(); };
+        bgi.src = 'assets/story_bg.webp';   /* literal — build آن را data-URI می‌کند */
+        /* محافظ: اگر هیچ‌کدام در ۱.۵ ثانیه نیامد، با گرادیان V13 ادامه بده */
+        setTimeout(() => {
+          if (!started){ logoSettled = true; bgSettled = true; start(); }
+        }, 1500);
       };
 
       const save = cvs => {
@@ -7255,6 +7373,8 @@
     drawSatellite, openMapPicker, mgmtCoins, mgmtHonor, mgmtShop,
     /* MULTIDAY_V1 — سطح تست‌پذیر موتور مسابقه (پیش‌نویس/ثبت نهایی/انصراف) */
     _test: { scFinalize, scDraftLoad, scDraftSave, scDraftTour, syncResultsFromCards, scAutoFinalize,
+             /* STORY_TEST_HOOK — برای تست زندهٔ استوری نتایج بدون لاگین/کلیک */
+             storyReportPng,
              finalizeTournament, scWithdraw, scPenalty, scRemovePlayer, isMulti, dayHolesOf, dayFinal,
              mgmtTournaments, mgmtResults, pageMgmt, renderMgmtTab, tourReport, openScoreWizard, openScorecardModal, get mgmtTab(){ return mgmtTab; }, set mgmtTab(v){ mgmtTab = v; },
              defaultDays, playDaysCount, multiDayBoxHtml, mgmtCalendar },

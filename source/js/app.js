@@ -314,6 +314,140 @@
   /* اجرای امن یک تابع نقاشی: خطا را می‌بلعد و گزارش می‌دهد، ولی تصویر را نیمه‌کاره رها نمی‌کند */
   /* برای استفادهٔ mgmt.js هم روی window منتشر می‌شود (استوری نتایج مسابقه) */
   try { window.storySafeCtx = storySafeCtx; window.storyTry = storyTry; } catch (e) {}
+  /* ═══════════ STORY_V13_SHARED_V1 — کتابخانهٔ یکتای پس‌زمینه/نوار/فوتر استوری ═══════════
+     استوری‌های پنل (app.js)، سایت (site-season.js) و نتایج مسابقات (mgmt.js) هر سه
+     از همین یک منبع تغذیه می‌کنند تا سه استوری کنار هم یک برند دیده شوند.
+     سکوی قهرمانی و تقویم از قبل V13 بودند؛ نتایج مسابقات تنها استوری جامانده بود. */
+  const STORY_V13 = {
+    LINE: '#fff596', LINE2: '#facd52', GLOW: '#e4a81e', OUT: '#ffc63e',
+    RULE: '#e2b834', RULE_TH: '#ba9422', TXT_TOP: '#fce89e', TXT_BOT: '#ccac52',
+    FOOT_TOP: '#ecc66c', FOOT_BOT: '#aa842e', MON_TOP: '#f4da82', MON_BOT: '#c4a040',
+    CREAM: '#f0e8d6', EMER: '#28cd96', INK: 'rgba(3,15,9,.92)',
+    /* پس‌زمینه: تصویر اثر کامل اگر موجود است، وگرنه گرادیان سبز + هالهٔ کهربایی */
+    bg(c, W, H, img){
+      if (img){ try { c.drawImage(img, 0, 0, W, H); return true; } catch (e) {} }
+      try {
+        const g = c.createLinearGradient(0, 0, W * .35, H);
+        g.addColorStop(0, '#04140c'); g.addColorStop(.5, '#07200f'); g.addColorStop(1, '#020a06');
+        c.fillStyle = g; c.fillRect(0, 0, W, H);
+      } catch (e) { c.fillStyle = '#05170e'; c.fillRect(0, 0, W, H); }
+      const rg = (x, y, r, a) => {
+        try {
+          const rr = c.createRadialGradient(x, y, 0, x, y, r);
+          rr.addColorStop(0, 'rgba(228,168,30,' + a + ')'); rr.addColorStop(1, 'rgba(228,168,30,0)');
+          c.fillStyle = rr; c.fillRect(x - r, y - r, r * 2, r * 2);
+        } catch (e) {
+          c.fillStyle = 'rgba(228,168,30,' + (a * .35) + ')';
+          c.beginPath(); c.arc(x, y, r * .6, 0, 7); c.fill();
+        }
+      };
+      rg(930, 160, 460, .20); rg(120, 1760, 500, .16); rg(540, 980, 760, .07);
+      return true;
+    },
+    topBar(c, W){
+      try {
+        const tg = c.createLinearGradient(0, 0, W, 0);
+        tg.addColorStop(0, '#7a5f17'); tg.addColorStop(.25, '#d4af37');
+        tg.addColorStop(.5, '#f7e7ac'); tg.addColorStop(.75, '#d4af37'); tg.addColorStop(1, '#7a5f17');
+        c.fillStyle = tg; c.fillRect(0, 0, W, 14);
+      } catch (e) { c.fillStyle = '#c9a227'; c.fillRect(0, 0, W, 14); }
+    },
+    /* خط طلایی درخشان (سه‌پاس) */
+    rule(c, x0, x1, y, th, core, glow){
+      core = core || '226,184,52'; glow = glow || '180,130,26';
+      try {
+        c.save();
+        const g1 = c.createLinearGradient(x0, 0, x1, 0);
+        g1.addColorStop(0, 'rgba(228,168,30,0)'); g1.addColorStop(.5, 'rgba(228,168,30,.55)');
+        g1.addColorStop(1, 'rgba(228,168,30,0)');
+        c.fillStyle = g1; c.fillRect(x0, y - th, x1 - x0, th * 2);
+        c.shadowColor = 'rgba(228,168,30,.55)'; c.shadowBlur = 14;
+        const gg = c.createLinearGradient(x0, 0, x1, 0);
+        gg.addColorStop(0, 'rgba(' + glow + ',0)'); gg.addColorStop(.5, 'rgba(' + glow + ',1)');
+        gg.addColorStop(1, 'rgba(' + glow + ',0)');
+        c.fillStyle = gg; c.fillRect(x0, y, x1 - x0, th);
+        c.restore();
+        const gc = c.createLinearGradient(x0, 0, x1, 0);
+        gc.addColorStop(0, 'rgba(' + core + ',0)'); gc.addColorStop(.28, 'rgba(' + core + ',1)');
+        gc.addColorStop(.72, 'rgba(' + core + ',1)'); gc.addColorStop(1, 'rgba(' + core + ',0)');
+        c.fillStyle = gc; c.fillRect(x0, y, x1 - x0, th);
+      } catch (e) {
+        try { c.restore(); } catch (e2) {}
+        c.fillStyle = 'rgba(' + core + ',1)'; c.fillRect(x0, y, x1 - x0, th);
+      }
+    },
+    /* کادر شیشه‌ای با پخش نور بیرونی — «افکت کل کادر» */
+    glass(c, rrect, x0, y0, x1, y1, r){
+      const w = x1 - x0, h = y1 - y0;
+      try {
+        c.save();
+        c.shadowColor = 'rgba(255,198,62,.55)'; c.shadowBlur = 46;
+        c.strokeStyle = 'rgba(255,198,62,.30)'; c.lineWidth = 10;
+        rrect(x0, y0, w, h, r); c.stroke();
+        c.shadowBlur = 22; c.strokeStyle = 'rgba(255,198,62,.42)'; c.lineWidth = 4;
+        rrect(x0, y0, w, h, r); c.stroke();
+        c.restore();
+      } catch (e) { try { c.restore(); } catch (e2) {} }
+      try {
+        const bgd = c.createLinearGradient(0, y0, 0, y1);
+        bgd.addColorStop(0, 'rgba(6,26,17,.94)'); bgd.addColorStop(.5, 'rgba(3,15,9,.95)');
+        bgd.addColorStop(1, 'rgba(4,18,11,.94)');
+        rrect(x0, y0, w, h, r); c.fillStyle = bgd; c.fill();
+      } catch (e) { rrect(x0, y0, w, h, r); c.fillStyle = STORY_V13.INK; c.fill(); }
+      try {
+        c.save(); rrect(x0, y0, w, h, r); c.clip();
+        const hi = c.createLinearGradient(0, y0, 0, y0 + h * .62);
+        hi.addColorStop(0, 'rgba(240,255,246,.055)'); hi.addColorStop(1, 'rgba(240,255,246,0)');
+        c.fillStyle = hi; c.fillRect(x0, y0, w, h * .62);
+        c.beginPath(); c.moveTo(x1, y0); c.lineTo(x1, y0 + h * .46); c.lineTo(x0 + w * .20, y0);
+        c.closePath(); c.fillStyle = 'rgba(255,255,250,.022)'; c.fill();
+        const lo = c.createLinearGradient(0, y1 - 26, 0, y1);
+        lo.addColorStop(0, 'rgba(232,205,132,0)'); lo.addColorStop(1, 'rgba(232,205,132,.10)');
+        c.fillStyle = lo; c.fillRect(x0, y1 - 26, w, 26);
+        c.restore();
+      } catch (e) { try { c.restore(); } catch (e2) {} }
+      try {
+        c.save();
+        c.shadowColor = 'rgba(228,168,30,.9)'; c.shadowBlur = 16;
+        rrect(x0, y0, w, h, r); c.strokeStyle = STORY_V13.LINE2; c.lineWidth = 3; c.stroke();
+        c.restore();
+      } catch (e) { try { c.restore(); } catch (e2) {} }
+      rrect(x0, y0, w, h, r); c.strokeStyle = STORY_V13.LINE; c.lineWidth = 2; c.stroke();
+    },
+    /* لوگو با هالهٔ طلایی + حلقهٔ درخشان — عیناً مثل تقویم و سکو */
+    logo(c, W, pic, cx, cy, r){
+      try {
+        const halo = c.createRadialGradient(cx, cy, 0, cx, cy, r * 1.9);
+        halo.addColorStop(0, 'rgba(198,163,74,.42)'); halo.addColorStop(1, 'rgba(198,163,74,0)');
+        c.fillStyle = halo; c.fillRect(cx - r * 1.9, cy - r * 1.9, r * 3.8, r * 3.8);
+      } catch (e) {
+        c.fillStyle = 'rgba(198,163,74,.16)'; c.beginPath(); c.arc(cx, cy, r * 1.9, 0, 7); c.fill();
+      }
+      if (pic){
+        try {
+          c.save(); c.beginPath(); c.arc(cx, cy, r, 0, 7); c.clip();
+          const sc = Math.max((r * 2) / pic.width, (r * 2) / pic.height);
+          const dw = pic.width * sc, dh = pic.height * sc;
+          c.drawImage(pic, cx - dw / 2, cy - dh / 2, dw, dh);
+          c.restore();
+        } catch (e) { try { c.restore(); } catch (e2) {} }
+      }
+      try {
+        c.save();
+        c.shadowColor = 'rgba(228,168,30,.75)'; c.shadowBlur = 18;
+        c.beginPath(); c.arc(cx, cy, r + 7, 0, 7);
+        c.strokeStyle = STORY_V13.LINE2; c.lineWidth = 2; c.stroke();
+        c.restore();
+      } catch (e) { try { c.restore(); } catch (e2) {} }
+      try {
+        c.beginPath(); c.arc(cx, cy, r + 15, 0, 7);
+        c.strokeStyle = 'rgba(228,168,30,.22)'; c.lineWidth = 1; c.stroke();
+        c.beginPath(); c.arc(cx, cy, r + 7, Math.PI * 1.14, Math.PI * 1.86);
+        c.strokeStyle = STORY_V13.LINE; c.lineWidth = 3; c.stroke();
+      } catch (e) {}
+    }
+  };
+  try { window.STORY_V13 = STORY_V13; } catch (e) {}
   function storyTry(label, fn, onErr){
     try { return fn(); }
     catch (e){
@@ -346,43 +480,18 @@
        قبلاً هر استوری پس‌زمینهٔ آبی تیرهٔ خودش را داشت (#0a0f16/#0d1420) و
        کنار استوری تقویم (سبز زمردی V13) مثل دو برند جدا دیده می‌شد.
        حالا: گرادیان سبز زمردی + هالهٔ کهربایی + لبهٔ طلایی بالا. */
-    const paintUnifiedBg = (img) => {
-      if (img){
-        try { c.drawImage(img, 0, 0, W, H); return true; } catch (e) {}
-      }
-      try {
-        const g = c.createLinearGradient(0, 0, W * .35, H);
-        g.addColorStop(0, '#04140c'); g.addColorStop(.5, '#07200f'); g.addColorStop(1, '#020a06');
-        c.fillStyle = g; c.fillRect(0, 0, W, H);
-      } catch (e) { c.fillStyle = '#05170e'; c.fillRect(0, 0, W, H); }
-      const rg = (x, y, r, a) => {
-        try {
-          const rr = c.createRadialGradient(x, y, 0, x, y, r);
-          rr.addColorStop(0, 'rgba(228,168,30,' + a + ')'); rr.addColorStop(1, 'rgba(228,168,30,0)');
-          c.fillStyle = rr; c.fillRect(x - r, y - r, r * 2, r * 2);
-        } catch (e) {
-          c.fillStyle = 'rgba(228,168,30,' + (a * .35) + ')';
-          c.beginPath(); c.arc(x, y, r * .6, 0, 7); c.fill();
-        }
-      };
-      rg(930, 160, 460, .20); rg(120, 1760, 500, .16); rg(540, 980, 760, .07);
-      return true;
-    };
-    /* لبهٔ بالای طلایی — همان نوار استوری تقویم */
-    const paintTopBar = () => {
-      try {
-        const tg = c.createLinearGradient(0, 0, W, 0);
-        tg.addColorStop(0, '#7a5f17'); tg.addColorStop(.25, '#d4af37');
-        tg.addColorStop(.5, '#f7e7ac'); tg.addColorStop(.75, '#d4af37'); tg.addColorStop(1, '#7a5f17');
-        c.fillStyle = tg; c.fillRect(0, 0, W, 14);
-      } catch (e) { c.fillStyle = '#c9a227'; c.fillRect(0, 0, W, 14); }
-    };
+    /* ═══ STORY_V13_SHARED_V1 — از کتابخانهٔ مشترک (یک منبع حقیقت برای هر سه استوری) ═══ */
+    const paintUnifiedBg = (img) => STORY_V13.bg(c, W, H, img);
+    const paintTopBar = () => STORY_V13.topBar(c, W);
     /* نوار طلایی بالای کادر */
     paintTopBar();
     /* STORY_HELPERS_V2 — هر متغیری که paint لازم دارد اینجاست.
        اگر تابعی با destructuring ناقص نوشته شود، fallback زیر جلوی خطای
        «Can't find variable» را می‌گیرد (تجربهٔ باگ F در استوری تقویم). */
-    const helpers = { W, H, GOLD, GL, FG, MUT, F, rrect, txt, c };
+    /* BIDI_HANDLE — «@» باید چسبیده به سمت چپِ نام لاتین بماند؛
+       بدون ایزوله‌سازی، الگوریتم دوجهته آن را به انتهای راست می‌برد. */
+    const bidiHandle = s2 => String(s2 == null ? '' : s2).replace(/(@[A-Za-z0-9._-]+)/g, '\u2066$1\u2069');
+    const helpers = { W, H, GOLD, GL, FG, MUT, F, rrect, txt, c, bidiHandle };
     helpers.__all = ['W','H','GOLD','GL','FG','MUT','F','rrect','txt','c'];
     const done = () => {
       const fy = H - 118;
@@ -407,12 +516,12 @@
           c.fillStyle = lg; c.fillText(url, W / 2, fy + 12); c.restore();
         } catch (e) { txt(url, W / 2, fy + 12, '900', 44, '#ecc66c'); }
         const ig = ((window.GA_BRAND && GA_BRAND.get && GA_BRAND.get().instagram) || 'puttclub').replace(/^@/, '');
-        txt('اینستاگرام  @' + ig, W / 2, fy + 62, '500', 26, '#e9eef0', 'center', 960);
+        txt(bidiHandle('اینستاگرام  @' + ig), W / 2, fy + 62, '500', 26, '#e9eef0', 'center', 960);
       } else {
         c.strokeStyle = 'rgba(212,175,55,.45)'; c.lineWidth = 2; c.beginPath(); c.moveTo(120, fy - 42); c.lineTo(W - 120, fy - 42); c.stroke();
         txt(((window.GA_BRAND && GA_BRAND.host()) || 'puttclub.ir'), W / 2, fy + 8, '800', 34, GL);
         const ig = ((window.GA_BRAND && GA_BRAND.get && GA_BRAND.get().instagram) || 'puttclub').replace(/^@/, '');
-        txt('📷 اینستاگرام  @' + ig, W / 2, fy + 58, '500', 24, MUT, 'center', 960);
+        txt(bidiHandle('📷 اینستاگرام  @' + ig), W / 2, fy + 58, '500', 24, MUT, 'center', 960);
       }
       cvs.toBlob(b => { showStoryPreview(b, fname, fname); finish(); }, 'image/png');
     };
@@ -428,27 +537,28 @@
         });
     };
     const img = new Image();
-    /* STORY_BG_UNIFIED — پس‌زمینهٔ V13 برای استوری‌هایی که هدر خودکار دارند */
-    let bgImg = null, bgReady = false;
+    /* STORY_BG_UNIFIED — پس‌زمینهٔ V13 برای استوری‌هایی که هدر خودکار دارند.
+       BUGFIX (سایت): قبلاً bg فقط وقتی کشیده می‌شد که bgReady از قبل true بود؛
+       لوگو معمولاً زودتر از bg می‌رسد ⇒ canvas کاملاً شفاف می‌ماند («سکو بکگراند ندارد»).
+       حالا bgReady یک flag است و img.onload همیشه bg می‌کشد یا تأخیر کوتاهی می‌دهد. */
+    let bgImg = null, bgReady = false, bgFailed = false;
     if (!/استوری-تقویم-فصل\.png$/.test(fname || '')){
       const bgi = new Image();
       bgi.onload = () => { bgImg = bgi; bgReady = true; };
+      bgi.onerror = () => { bgFailed = true; };
       bgi.src = 'assets/story_bg.webp';
     }
-    let drew = false;
-    const afterLogo = (waitBg) => {
+    /* ═══ STORY_DRAW_COORD_V1 ═══
+       BUGFIX ریشه‌ای «سکوی قهرمانی بکگراند ندارد»:
+       قبلاً logo و bg مستقل لود می‌شدند و bg فقط اگر *قبل از* لوگو آماده بود
+       کشیده می‌شد. روی سایت (شبکهٔ کندتر / کش سرد) لوگو اول می‌رسید ⇒ canvas
+       کاملاً شفاف می‌ماند. حالا هر دو باید settle شوند (یا timeout) و سپس
+       به ترتیب قطعی bg → لوگو → هدر → paint اجرا می‌شود. */
+    const afterLogo = () => {
       /* استوری تقویم فصل (STORY_DESIGN_V13) هدر کامل خودش را می‌کشد؛
          بقیهٔ استوری‌ها هدر استاندارد را همین‌جا می‌گیرند.
          STORY_HEADER_SAFE — هر خطای هدر نباید paint را بکشد. */
-      const selfHeader = (typeof paint === 'function' && /استوری-تقویم-فصل\.png$/.test(fname || ''));
-      /* پس‌زمینهٔ V13 ممکن است کمی دیرتر از لوگو آماده شود؛ یک‌بار کوتاه صبر می‌کنیم */
-      if (!selfHeader && !bgReady && waitBg !== false){
-        let guard = 0;
-        const wait = setInterval(() => {
-          if (bgReady || ++guard > 30){ clearInterval(wait); afterLogo(false); }
-        }, 25);
-        return;
-      }
+      const selfHeader = /استوری-تقویم-فصل\.png$/.test(fname || '');
       if (!selfHeader){
         storyTry('header-ring', () => {
           c.save(); c.beginPath(); c.arc(W / 2, 172, 82, 0, 7); c.lineWidth = 6; c.strokeStyle = GOLD; c.stroke(); c.restore();
@@ -461,31 +571,36 @@
       }
       run();
     };
-    /* STORY_ONLOAD_GUARD — این callback بیرون از زنجیرهٔ promise بود؛ هر خطایی اینجا
-       (مثل «Can't find variable: F» در afterLogo) کل استوری را در حالت «فقط پس‌زمینه»
-       رها می‌کرد و paint هرگز اجرا نمی‌شد. حالا هر مرحله جدا محافظت دارد. */
-    img.onload = () => {
-      if (drew) return; drew = true;
-      const selfHeader = (typeof paint === 'function' && /استوری-تقویم-فصل\.png$/.test(fname || ''));
+    let logoSettled = false, bgSettled = /استوری-تقویم-فصل\.png$/.test(fname || '');
+    let started = false;
+    const tryStart = () => {
+      if (started || !logoSettled || !bgSettled) return;
+      started = true;
+      const selfHeader = /استوری-تقویم-فصل\.png$/.test(fname || '');
+      /* ۱) پس‌زمینه — همیشه، حتی اگر تصویر نرسیده باشد (گرادیان V13 پشتیبان) */
+      if (!selfHeader) storyTry('bg', () => { paintUnifiedBg(bgReady ? bgImg : null); });
+      /* ۲) حلقه + لوگو */
       const lr = selfHeader ? 84 : 76, ly = selfHeader ? 168 : 172;
-      /* STORY_BG_UNIFIED — پس‌زمینهٔ سبز V13 باید *قبل* از لوگو و محتوا کشیده شود،
-         وگرنه روی آن‌ها را می‌پوشاند (باگ مشاهده‌شده: لوگو و آواتارها خالی/سیاه). */
-      if (!selfHeader && bgReady) storyTry('bg', () => { paintUnifiedBg(bgImg); });
       storyTry('logo', () => {
         c.save(); c.beginPath(); c.arc(W / 2, ly, lr, 0, 7); c.clip();
         c.drawImage(img, W / 2 - lr, ly - lr, lr * 2, lr * 2);
         c.restore();
       }, () => { try { c.restore(); } catch (e) {} });
-      /* مهم: afterLogo حتی اگر خطا داد، run() باید اجرا شود */
-      storyTry('header', () => afterLogo(), () => {
-        try { run(); } catch (e) {}
-      });
-    };
-    img.onerror = () => {
-      if (drew) return; drew = true;
+      /* ۳) هدر + محتوا — هر خطا فقط همان بخش را از دست می‌دهد */
       storyTry('header', () => afterLogo(), () => { try { run(); } catch (e) {} });
     };
+    /* STORY_ONLOAD_GUARD — هر callback اینجا محافظت‌شده است تا کل استوری
+       در حالت «فقط پس‌زمینه» رها نشود. */
+    img.onload = () => { logoSettled = true; tryStart(); };
+    img.onerror = () => { logoSettled = true; tryStart(); };
     img.src = (window.GA_BRAND && GA_BRAND.logoUrl()) || 'assets/puttclub_logo.webp';
+    /* بکگراند اگر تا ۱.۲ ثانیه نرسید، با گرادیان V13 ادامه می‌دهیم (بدون انتظار بی‌پایان) */
+    if (!bgSettled){
+      const t0 = Date.now();
+      const tickBg = setInterval(() => {
+        if (bgReady || bgFailed || Date.now() - t0 > 1200){ clearInterval(tickBg); bgSettled = true; tryStart(); }
+      }, 30);
+    }
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {});
   }
   function pbar(pct, cls='', w=0){
@@ -838,88 +953,234 @@
 const sp = $('#st-podium');
       if (sp) sp.addEventListener('click', () => {
         const top3 = raceLB().LB.slice(0, 3);
-        igStory(sp, 'استوری-سکوی-قهرمانی.png', ({ W, H, GOLD, GL, FG, MUT, rrect, txt, c }) => {
-          txt('🏆 سکوی قهرمانی فصل', W / 2, 440, '700', 30, MUT);
-          txt('FedEx Style  •  ' + D.fa(D.seasonYear), W / 2, 486, '500', 22, 'rgba(212,175,55,.7)');
-          /* چیدمان مثل صفحه: چپ ۳، وسط ۱، راست ۲ — پله با نام و امتیاز داخل سکو */
+        /* ═══════════ STORY_PODIUM_V13 ═══════════
+           سکو با همان سیستم طراحی تقویم: پس‌زمینهٔ اثر، کادر شیشه‌ای با پخش نور،
+           طلای سه‌سطحی، متن گرادیان + هاله. سه پلهٔ هم‌کف با ارتفاع ۱ > ۲ > ۳.
+           باگ قبلی: پس‌زمینه هرگز کشیده نمی‌شد (شرط bgReady) و سکوها شفاف بودند. */
+        const podiumPaint = ({ W, H, GOLD, GL, FG, MUT, F, rrect, txt, c }) => {
+          const V13 = window.STORY_V13;
+          const C = {
+            LINE: '#fff596', LINE2: '#facd52', RULE: '#e2b834',
+            TXT_TOP: '#fce89e', TXT_BOT: '#ccac52', CREAM: '#f0e8d6'
+          };
+          /* متن گرادیان + هاله (همان تقویم) */
+          const gradText = (t2, x, y, w2, px, top, bot, align, glowA, glowR) => {
+            t2 = String(t2 == null ? '' : t2);
+            F(w2, px);
+            try { c.textAlign = align || 'center'; } catch (e) {}
+            try { c.textBaseline = 'alphabetic'; } catch (e) {}
+            try { c.direction = 'rtl'; } catch (e) {}
+            try { t2 = t2.replace(/[\u06F0-\u06F9]+/g, m => '\u2066' + m + '\u2069'); } catch (e) {}
+            let asc = px * .8, desc = px * .2;
+            try {
+              const m = c.measureText(t2);
+              if (m && isFinite(m.actualBoundingBoxAscent)) asc = m.actualBoundingBoxAscent || asc;
+              if (m && isFinite(m.actualBoundingBoxDescent)) desc = m.actualBoundingBoxDescent || desc;
+            } catch (e) {}
+            let paint = top;
+            try {
+              const lg2 = c.createLinearGradient(0, y - asc, 0, y + desc);
+              lg2.addColorStop(0, top); lg2.addColorStop(1, bot);
+              paint = lg2;
+            } catch (e) { paint = top; }
+            if (glowR){
+              try {
+                c.save();
+                c.shadowColor = 'rgba(228,168,30,' + (glowA == null ? .85 : glowA) + ')';
+                c.shadowBlur = glowR; c.fillStyle = paint; c.fillText(t2, x, y);
+                c.restore();
+              } catch (e) { try { c.restore(); } catch (e2) {} }
+            }
+            try { c.fillStyle = paint; c.fillText(t2, x, y); }
+            catch (e) { c.fillStyle = GL; c.fillText(t2, x, y); }
+          };
+          const glassBox = (x0, y0, x1, y1, r) => {
+            if (V13){ try { return V13.glass(c, rrect, x0, y0, x1, y1, r); } catch (e) {} }
+            rrect(x0, y0, x1 - x0, y1 - y0, r); c.fillStyle = 'rgba(3,15,9,.92)'; c.fill();
+            c.strokeStyle = C.LINE2; c.lineWidth = 2; c.stroke();
+          };
+          const goldRule = (x0, x1, y, th) => {
+            if (V13){ try { return V13.rule(c, x0, x1, y, th); } catch (e) {} }
+            c.fillStyle = C.RULE; c.fillRect(x0, y, x1 - x0, th);
+          };
+
+          /* ── عنوان ── */
+          gradText('🏆 سکوی قهرمانی فصل', W / 2, 452, '800', 42, C.TXT_TOP, C.TXT_BOT, 'center', .55, 15);
+          goldRule(292, 788, 484, 2);
+          gradText('FedEx Style  •  ' + D.fa(D.seasonYear), W / 2, 528, '500', 25, '#f4da82', '#c4a040', 'center', .40, 9);
+
+          /* ═══ نوار اطلاعات فصل — فضای خالی بالای سکو را پر می‌کند ═══ */
+          try {
+            const SX0 = 108, SY0 = 596, SX1 = W - 108, SY1 = 712;
+            glassBox(SX0, SY0, SX1, SY1, 26);
+            const AP = (window.APP && APP.state) ? (APP.state().A || {}) : {};
+            const held = AP.MATCHES_HELD || 0;
+            const act  = (AP.LB && AP.LB.length) || top3.filter(Boolean).length;
+            const itemsF = [
+              ['🏌️', 'مسابقهٔ فصل', D.faNum(held, 0)],
+              ['👥', 'بازیکن فعال', D.faNum(act, 0)],
+              ['🏆', 'سکوی برتر', D.fa(top3.filter(Boolean).length)]
+            ];
+            itemsF.forEach((it, k) => {
+              const cxk = SX0 + (SX1 - SX0) * (0.17 + k * 0.33);
+              /* ایموجی باید با فونت رنگی (اندازهٔ بزرگ‌تر) کشیده شود تا تیره نشود */
+              try { F('400', 34); c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(it[0], cxk, SY0 + 46); }
+              catch (e) { txt(it[0], cxk, SY0 + 44, '400', 30, '#f0e8d6'); }
+              gradText(it[2], cxk, SY0 + 84, '900', 32, C.TXT_TOP, C.TXT_BOT, 'center', .35, 8);
+              txt(it[1], cxk, SY0 + 108, '500', 18, '#b9a97f', 'center');
+            });
+          } catch (e) {}
+
           const visual = [top3[2], top3[0], top3[1]];
-          const cw = 280, gap = 36;
+          const cw = 300, gap = 26;
           const x0 = (W - (cw * 3 + gap * 2)) / 2;
-          const floor = 1540;
-          const baseH = [300, 520, 390];
+          const FLOOR = 1600;                                  /* کف مشترک سه سکو */
+          const HTS = [440, 700, 580];                          /* ارتفاع پله: ۳،۱،۲ */
           const medalCol = [
-            ['#f0c49a', '#c67b3a', '#8a4e1c'],
-            ['#ffe38a', '#d4af37', '#8c6e1d'],
-            ['#f4f7fb', '#b8c2cc', '#7d8792']
+            ['#f0c49a', '#c67b3a', '#8a4e1c'],                  /* برنز (چپ = رتبهٔ ۳) */
+            ['#ffe38a', '#d4af37', '#8c6e1d'],                  /* طلا  (وسط = رتبهٔ ۱) */
+            ['#f4f7fb', '#b8c2cc', '#7d8792']                   /* نقره (راست = رتبهٔ ۲) */
           ];
+          const medalIcon = ['🥉', '🥇', '🥈'];
+
           return Promise.all(visual.map((r, i) => new Promise(res => {
             if (!r){ res(null); return; }
             const im = new Image();
             im.onload = () => res({ r, im, i });
             im.onerror = () => res({ r, im: null, i });
             im.src = avatar(r.pid);
+            setTimeout(() => res({ r, im: null, i }), 2500);
           }))).then(rows => {
+            /* ۱) پله‌ها (از بلندترین به کوتاه تا هم‌پوشانی درست باشد) */
+            const order = [1, 2, 0];
+            order.forEach(i => {
+              const item = rows[i];
+              if (!item || !item.r) return;
+              const r = item.r;
+              const x = x0 + i * (cw + gap);
+              const bh = HTS[i];
+              const by = FLOOR - bh;
+              /* BLOCK_SOLID_V13 — ابتدا بدنهٔ مات، بعد شیشه رویش (وگرنه
+                 منظرهٔ زمین از داخل پله دیده می‌شود و پله «توخالی» می‌نماید). */
+              try {
+                const solid = c.createLinearGradient(0, by, 0, FLOOR);
+                solid.addColorStop(0, '#0b2418'); solid.addColorStop(.55, '#071a11');
+                solid.addColorStop(1, '#040f09');
+                rrect(x, by, cw, bh, 24); c.fillStyle = solid; c.fill();
+              } catch (e) { rrect(x, by, cw, bh, 24); c.fillStyle = '#06170e'; c.fill(); }
+              glassBox(x, by, x + cw, FLOOR, 24);
+              /* ته‌رنگ رتبه: طلا / نقره / برنز */
+              try {
+                c.save(); rrect(x, by, cw, bh, 24); c.clip();
+                const tg2 = c.createLinearGradient(0, by, 0, FLOOR);
+                if (r.rank === 1){ tg2.addColorStop(0, 'rgba(226,184,52,.26)'); tg2.addColorStop(1, 'rgba(226,184,52,.02)'); }
+                else if (r.rank === 2){ tg2.addColorStop(0, 'rgba(200,208,218,.20)'); tg2.addColorStop(1, 'rgba(200,208,218,.02)'); }
+                else { tg2.addColorStop(0, 'rgba(200,124,60,.22)'); tg2.addColorStop(1, 'rgba(200,124,60,.02)'); }
+                c.fillStyle = tg2; c.fillRect(x, by, cw, bh);
+                c.restore();
+              } catch (e) { try { c.restore(); } catch (e2) {} }
+            });
+
+            /* ۲) آواتار + حلقه + مدال + متن */
             rows.forEach(item => {
               if (!item || !item.r) return;
               const r = item.r, i = item.i;
               const x = x0 + i * (cw + gap);
-              const bh = baseH[i];
-              const by = floor - bh;
+              const bh = HTS[i];
+              const by = FLOOR - bh;
               const cx = x + cw / 2;
               const mc = medalCol[i];
               const ring = r.colorHex || mc[1];
-              const ar = 58, ay = by;
-              /* سکو */
-              const g = c.createLinearGradient(x, by, x, floor);
-              if (r.rank === 1){ g.addColorStop(0, 'rgba(212,175,55,.42)'); g.addColorStop(1, 'rgba(11,15,20,.72)'); }
-              else if (r.rank === 2){ g.addColorStop(0, 'rgba(192,192,192,.36)'); g.addColorStop(1, 'rgba(11,15,20,.72)'); }
-              else { g.addColorStop(0, 'rgba(205,127,50,.34)'); g.addColorStop(1, 'rgba(11,15,20,.72)'); }
-              c.fillStyle = g;
-              c.strokeStyle = r.rank === 1 ? 'rgba(212,175,55,.75)' : r.rank === 2 ? 'rgba(192,192,192,.5)' : 'rgba(205,127,50,.5)';
-              c.lineWidth = r.rank === 1 ? 3 : 2;
-              rrect(x, by, cw, bh, 18); c.fill(); c.stroke();
-              /* عکس روی لبهٔ سکو */
-              c.beginPath(); c.arc(cx, ay, ar + 6, 0, 7); c.fillStyle = '#0b0f14'; c.fill();
+              const ar = 64, ay = by;
+
+              /* هالهٔ پشت آواتار */
+              try {
+                const halo = c.createRadialGradient(cx, ay, 0, cx, ay, ar * 2);
+                halo.addColorStop(0, 'rgba(198,163,74,.40)'); halo.addColorStop(1, 'rgba(198,163,74,0)');
+                c.fillStyle = halo; c.fillRect(cx - ar * 2, ay - ar * 2, ar * 4, ar * 4);
+              } catch (e) {}
+              /* صفحهٔ تیرهٔ پشت عکس (جدا از آواتار) */
+              c.beginPath(); c.arc(cx, ay, ar + 8, 0, 7); c.fillStyle = '#061009'; c.fill();
               if (item.im){
                 c.save(); c.beginPath(); c.arc(cx, ay, ar, 0, 7); c.clip();
-                try { c.drawImage(item.im, cx - ar, ay - ar, ar * 2, ar * 2); } catch(e){}
+                try { c.drawImage(item.im, cx - ar, ay - ar, ar * 2, ar * 2); } catch (e) {}
+                c.restore();
+              } else {
+                /* fallback: حرف اول نام */
+                c.save(); c.beginPath(); c.arc(cx, ay, ar, 0, 7); c.clip();
+                c.fillStyle = '#0d2418'; c.fillRect(cx - ar, ay - ar, ar * 2, ar * 2);
+                gradText(String(r.name || '؟').trim().charAt(0), cx, ay + 22, '900', 58, C.TXT_TOP, C.TXT_BOT, 'center', .4, 10);
                 c.restore();
               }
-              c.beginPath(); c.arc(cx, ay, ar + 3, 0, 7); c.strokeStyle = ring; c.lineWidth = 5; c.stroke();
-              /* نام و امتیاز وسط ارتفاع باقی‌ماندهٔ سکو (زیر عکس) */
-              const tTop = ay + ar + 18, tBot = floor - 22, mid = (tTop + tBot) / 2;
-              txt(r.name, cx, mid - 28, '800', 30, FG, 'center', cw - 28);
-              txt(D.faNum(r.pts, 0) + ' امتیاز', cx, mid + 16, '800', 26, GL);
-              const pill = D.RANK_TEXT[r.color] || r.color || '';
-              const pc = (D.RANK_DEF.find(d => d[0] === r.color) || [])[3] || GOLD;
-              const pw = 136, ph = 40, px = cx - pw / 2, py = mid + 36;
-              c.fillStyle = pc + '22'; c.strokeStyle = pc + '88'; c.lineWidth = 2;
-              rrect(px, py, pw, ph, 14); c.fill(); c.stroke();
-              txt(pill, cx, py + 28, '800', 18, pc);
-              /* مدال مدرن: روبان + حلقه + درخشش */
-              const my = ay - ar - 48;
-              c.save();
-              c.shadowColor = mc[1]; c.shadowBlur = 18;
-              c.fillStyle = r.rank === 1 ? '#c9a227' : r.rank === 2 ? '#8a949e' : '#a45c28';
-              c.beginPath(); c.moveTo(cx - 8, my + 8); c.lineTo(cx - 28, my - 36); c.lineTo(cx - 2, my - 4); c.closePath(); c.fill();
-              c.beginPath(); c.moveTo(cx + 8, my + 8); c.lineTo(cx + 28, my - 36); c.lineTo(cx + 2, my - 4); c.closePath(); c.fill();
-              c.fillStyle = r.rank === 1 ? '#e8d48a' : r.rank === 2 ? '#dfe6ee' : '#e8b07a';
-              c.beginPath(); c.moveTo(cx - 6, my + 6); c.lineTo(cx - 18, my - 28); c.lineTo(cx, my - 2); c.closePath(); c.fill();
-              c.beginPath(); c.moveTo(cx + 6, my + 6); c.lineTo(cx + 18, my - 28); c.lineTo(cx, my - 2); c.closePath(); c.fill();
-              c.shadowBlur = 22;
-              const mg = c.createRadialGradient(cx - 8, my - 10, 3, cx, my, 34);
-              mg.addColorStop(0, '#fff6d8'); mg.addColorStop(.22, mc[0]); mg.addColorStop(.62, mc[1]); mg.addColorStop(1, mc[2]);
-              c.fillStyle = mg;
-              c.beginPath(); c.arc(cx, my, 32, 0, 7); c.fill();
-              c.shadowBlur = 0;
-              c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,.55)'; c.stroke();
-              c.beginPath(); c.arc(cx, my, 24, 0, 7); c.strokeStyle = mc[2]; c.lineWidth = 2.2; c.stroke();
-              c.beginPath(); c.arc(cx, my, 24, -0.9, 0.35); c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 2; c.stroke();
-              c.restore();
-              txt(String(r.rank), cx, my + 11, '900', 28, r.rank === 2 ? '#243040' : '#2a1408');
+              c.beginPath(); c.arc(cx, ay, ar + 5, 0, 7); c.strokeStyle = ring; c.lineWidth = 5; c.stroke();
+
+              /* مدال شناور بالای آواتار */
+              const my = ay - ar - 40;
+              try {
+                c.save();
+                c.shadowColor = mc[1]; c.shadowBlur = 20;
+                c.fillStyle = r.rank === 1 ? '#c9a227' : r.rank === 2 ? '#8a949e' : '#a45c28';
+                c.beginPath(); c.moveTo(cx - 8, my + 6); c.lineTo(cx - 26, my - 34); c.lineTo(cx - 2, my - 6); c.closePath(); c.fill();
+                c.beginPath(); c.moveTo(cx + 8, my + 6); c.lineTo(cx + 26, my - 34); c.lineTo(cx + 2, my - 6); c.closePath(); c.fill();
+                c.shadowBlur = 22;
+                const mg = c.createRadialGradient(cx - 8, my - 10, 3, cx, my, 32);
+                mg.addColorStop(0, '#fff6d8'); mg.addColorStop(.22, mc[0]); mg.addColorStop(.62, mc[1]); mg.addColorStop(1, mc[2]);
+                c.fillStyle = mg;
+                c.beginPath(); c.arc(cx, my, 30, 0, 7); c.fill();
+                c.shadowBlur = 0;
+                c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,.55)'; c.stroke();
+                c.beginPath(); c.arc(cx, my, 22, 0, 7); c.strokeStyle = mc[2]; c.lineWidth = 2.2; c.stroke();
+                c.restore();
+              } catch (e) { try { c.restore(); } catch (e2) {} }
+              gradText(medalIcon[i], cx, my + 12, '900', 30, r.rank === 2 ? '#2a3644' : '#2a1408', r.rank === 2 ? '#1b2430' : '#1a0d05', 'center', 0, 0);
+
+              /* ═══ کارت پرشده — چیدمان نسبی به ارتفاع پله ═══
+                 قبلاً yهای ثابت بودند: در پلهٔ کوتاه آمار روی پیل می‌افتاد و در
+                 پلهٔ بلند فضای خالی می‌ماند. حالا هر بخش نسبتی از فضای موجود است. */
+              const tTop = ay + ar + 26;
+              const avail = Math.max(180, FLOOR - tTop);
+              const at = f => tTop + avail * f;
+
+              /* نام */
+              gradText(r.name, cx, at(0.11), '800', 34, C.CREAM, '#cfc4a8', 'center', .35, 9);
+              /* امتیاز فصل — عدد بزرگ */
+              gradText(D.faNum(r.pts, 0), cx, at(0.32), '900', 76, C.TXT_TOP, C.TXT_BOT, 'center', .55, 18);
+              gradText('امتیاز فصل', cx, at(0.38), '500', 23, '#d9c9a4', 'center', 0, 0);
+              /* پیل رتبه */
+              const pillC = (D.RANK_DEF.find(d => d[0] === r.color) || [])[3] || mc[1];
+              const pillTxt = D.RANK_TEXT[r.color] || ('رتبهٔ ' + D.fa(r.rank));
+              try {
+                const pw = Math.min(cw - 44, 172), ph = 40, pcy = at(0.50);
+                c.fillStyle = pillC + '33'; c.strokeStyle = pillC + 'aa'; c.lineWidth = 2;
+                rrect(cx - pw / 2, pcy - ph / 2, pw, ph, 20); c.fill(); c.stroke();
+                txt(pillTxt, cx, pcy + 8, '800', 20, pillC, 'center', pw - 16);
+              } catch (e) {}
+              /* آمار — سه ستون، همه داخل فضای باقی‌مانده */
+              const syTop = at(0.62);
+              try {
+                c.strokeStyle = 'rgba(226,184,52,.28)'; c.lineWidth = 2;
+                c.beginPath(); c.moveTo(x + 26, syTop); c.lineTo(x + cw - 26, syTop); c.stroke();
+              } catch (e) {}
+              const nOr = (v, d) => (v === undefined || v === null) ? '—' : D.faNum(v, d);
+              [['مسابقه', nOr(r.matches, 0)],
+               ['برد', nOr(r.win, 0)],
+               ['میانگین', nOr(r.avg === undefined || r.avg === null ? null : Math.round(r.avg), 0)]]
+              .forEach((st, k) => {
+                const sx2 = x + cw * (0.17 + k * 0.33);
+                gradText(st[1], sx2, at(0.78), '800', 30, C.TXT_TOP, C.TXT_BOT, 'center', .22, 0);
+                txt(st[0], sx2, at(0.87), '500', 18, '#b9a97f', 'center');
+              });
+              /* شمارهٔ بزرگ پله در گوشه — فقط به‌عنوان نشانه */
+              try {
+                c.save(); c.globalAlpha = .13;
+                txt(D.fa(r.rank), x + cw - 44, FLOOR - 30, '900', 96, mc[1], 'center');
+                c.restore();
+              } catch (e) { try { c.restore(); } catch (e2) {} }
             });
           });
-        });
+        };
+        try { window.__STORY_PODIUM_PAINT = podiumPaint; } catch (e) {}
+        igStory(sp, 'استوری-سکوی-قهرمانی.png', podiumPaint);
       });
     }, 60);
   }
@@ -5089,6 +5350,8 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
     users: { list: loadUsers, save: saveUsers, seed: seedUsers, rec: userRec, isMain, isAdmin, label: userLabelFor },
     paClubMerged, paClubCardHtml, paSvgDonut, paData,
     /* قلاب تست: اجازهٔ اجرای صفحه‌ها بدون پوستهٔ ورود (فقط برای e2e/jsdom) */
-    _test: { pageMatch, pagePlayer, enterApp, go, setMatchSel: (id) => { matchSel = +id; }, seasonCalendarEvents, pageCal },
+    _test: { pageMatch, pagePlayer, enterApp, go, setMatchSel: (id) => { matchSel = +id; }, seasonCalendarEvents, pageCal,
+             /* STORY_TEST_HOOK — اجرای مستقیم موتور استوری برای تست زنده */
+             igStory },
   };
 })();

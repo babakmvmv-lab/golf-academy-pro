@@ -196,12 +196,13 @@
     c.textAlign='center';c.textBaseline='alphabetic';
     c.fillStyle=lg;c.fillText(brand.host,W/2,fy+12);c.restore();
    }catch(e){txt(brand.host,W/2,fy+12,'900',44,'#ecc66c');}
-   txt('اینستاگرام  @'+brand.ig,W/2,fy+62,'500',26,'#e9eef0','center',960);
+   /* BIDI_HANDLE — «@» باید سمت چپ نام لاتین بماند (LRI/PDI) */
+   txt('اینستاگرام  \u2066@'+brand.ig+'\u2069',W/2,fy+62,'500',26,'#e9eef0','center',960);
    cvs.toBlob(b=>{showStoryPreview(b,fname);finish();},'image/png');
   };
   const run=()=>{Promise.resolve(paint(helpers)).then(()=>done()).catch(()=>done());};
   const img=new Image();
-  let drew=false;
+  let drew=false, logoPic=null;
   /* پس‌زمینهٔ V13 — باید قبل از لوگو و محتوا کشیده شود */
   let bgImg=null,bgReady=false;
   try{
@@ -210,18 +211,31 @@
    bgi.src='assets/story_bg.webp';
   }catch(e){}
   const afterLogo=()=>{
-   c.save();c.beginPath();c.arc(W/2,172,82,0,7);c.lineWidth=6;c.strokeStyle=GOLD;c.stroke();c.restore();
-   txt(brand.fa,W/2,308,'900',46,GL);
-   txt(brand.en.toUpperCase().split('').join(' '),W/2,352,'400',21,'rgba(212,175,55,.75)');
-   c.strokeStyle='rgba(212,175,55,.45)';c.lineWidth=2;c.beginPath();c.moveTo(240,386);c.lineTo(W-240,386);c.stroke();
+   /* STORY_HEADER_V13 — همان هدر تقویم/سکو: هالهٔ طلایی + حلقه + طلای سه‌سطحی */
+   if(window.STORY_V13){try{window.STORY_V13.logo(c,W,logoPic,W/2,152,70);}catch(e){}}
+   else{c.save();c.beginPath();c.arc(W/2,172,82,0,7);c.lineWidth=6;c.strokeStyle=GOLD;c.stroke();c.restore();}
+   const gt=(t2,x,y,w2,px,top,bot,align)=>{
+    t2=String(t2==null?'':t2);F(w2,px);
+    try{c.textAlign=align||'center';c.textBaseline='alphabetic';c.direction='rtl';}catch(e){}
+    let asc=px*.8,desc=px*.2;
+    try{const m=c.measureText(t2);if(m&&isFinite(m.actualBoundingBoxAscent))asc=m.actualBoundingBoxAscent||asc;
+        if(m&&isFinite(m.actualBoundingBoxDescent))desc=m.actualBoundingBoxDescent||desc;}catch(e){}
+    let paint2=top;
+    try{const lg2=c.createLinearGradient(0,y-asc,0,y+desc);lg2.addColorStop(0,top);lg2.addColorStop(1,bot);paint2=lg2;}
+    catch(e){paint2=top;}
+    try{c.fillStyle=paint2;c.fillText(t2,x,y);}catch(e){c.fillStyle=top;c.fillText(t2,x,y);}
+   };
+   gt(brand.fa,W/2,286,'900',50,'#fce89e','#ccac52');
+   gt(brand.en.toUpperCase().split('').join(' '),W/2,324,'500',19,'#f4da82','#c4a040');
+   if(window.STORY_V13){try{window.STORY_V13.rule(c,176,904,344,2);}catch(e){}}
+   else{c.strokeStyle='rgba(212,175,55,.45)';c.lineWidth=2;c.beginPath();c.moveTo(240,386);c.lineTo(W-240,386);c.stroke();}
    run();
   };
-  img.onload=()=>{if(drew)return;drew=true;
-   if(bgReady){try{paintUnifiedBg(bgImg);paintTopBar();}catch(e){}}
-   /* اگر پس‌زمینه دیرتر آماده شد، کوتاه صبر کن */
-   else{let g2=0;const w2=setInterval(()=>{
-    if(bgReady||++g2>30){clearInterval(w2);if(bgReady){try{paintUnifiedBg(bgImg);paintTopBar();}catch(e){}}drawLogo();}
-   },25);return;}
+  img.onload=()=>{if(drew)return;drew=true;logoPic=img;
+   /* BUGFIX (سایت): اگر پس‌زمینه دیر می‌رسید، قبلاً کوتاه صبر می‌کرد ولی در نهایت
+      ممکن بود بدون bg ادامه دهد. حالا همیشه paintUnifiedBg کشیده می‌شود
+      (تصویر اثر یا گرادیان V13 به‌عنوان پشتیبان). */
+   try{paintUnifiedBg(bgReady?bgImg:null);paintTopBar();}catch(e){}
    drawLogo();
    function drawLogo(){
    c.save();c.beginPath();c.arc(W/2,172,76,0,7);c.clip();

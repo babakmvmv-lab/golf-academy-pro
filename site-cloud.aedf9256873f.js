@@ -2104,7 +2104,6 @@ window.PC_SITE_CLOUD={loadShopOps,accessToken,signInAdmin,signOut,changePassword
   '.pc-calrow .cst{font-size:9px;font-weight:800;padding:1px 8px;border-radius:7px}'+
   '.pc-calrow .cst.done{background:rgba(110,231,183,.15);color:#6ee7b7;border:1px solid rgba(110,231,183,.35)}'+
   '.pc-calrow .cst.soon{background:rgba(125,211,252,.15);color:#7dd3fc;border:1px solid rgba(125,211,252,.35)}'+
-  '.pc-pop .note{font-size:10.5px;line-height:1.9;color:rgba(248,250,252,.55);border-top:1px solid rgba(201,162,75,.14);margin-top:12px;padding-top:10px}'+
   '.pc-pop .empty{padding:26px 10px;text-align:center;color:#93aa9c;font-size:12.5px;line-height:2.1}'+
   '@media(max-width:560px){.pc-pop .panel{padding:16px 14px 14px}.pc-podium{gap:8px}.pc-podium .base{padding:8px 4px 10px}}';
   document.head.appendChild(el);
@@ -2566,7 +2565,8 @@ window.PC_SITE_CLOUD={loadShopOps,accessToken,signInAdmin,signOut,changePassword
     '<span class="pnm"><span>'+iconOf(x.icon)+'</span><span class="tx">'+esc(x.name||'رویداد')+' <span class="ckind">'+esc(x.kind||'')+'</span>'+(x.extra?'<span class="cex">'+esc(x.extra)+'</span>':'')+'</span></span>'+
     '<span class="cd">'+fa(x.jd||'')+' '+MONTHS[mm]+'<span class="cst '+(x.past?'done':'soon')+'">'+(x.past?'✓ برگزار شد':'آینده')+'</span></span></div>').join('');
   };
-  const root=shell(head+months+'<div data-pc-rows>'+rowsFor(month)+'</div><div class="note">رویدادهای برگزارشده و آینده، هر دو نمایش داده می‌شوند. تقویم از پنل آکادمی منتشر می‌شود.</div>',true);
+  /* متن پانویس تقویم به‌درخواست حذف شد؛ فقط خود رویدادها می‌مانند. */
+  const root=shell(head+months+'<div data-pc-rows>'+rowsFor(month)+'</div>',true);
   root.querySelectorAll('[data-pc-m]').forEach(b=>{
    b.onclick=()=>{
     root.querySelectorAll('[data-pc-m]').forEach(x=>x.classList.remove('on'));

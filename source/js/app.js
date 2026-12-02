@@ -2815,7 +2815,8 @@ const sp = $('#st-podium');
         ? `${D.fa(D.tourPlayCount ? D.tourPlayCount(t) : days.length)} روز مسابقه • ${D.fa(days.reduce((a, x) => a + x.holeIds.length, 0))} میدان • ${esc(D.COURSE_NAME[days[0].course] || '—')}`
         : `${esc(D.COURSE_NAME[t[3]]||'—')} • ${D.fa(t[4])} حفره`;
       ev({ d, end, name: t[1], type: 'مسابقه', col: t[2]===4?'purple':t[2]===1?'gold':t[2]===2?'green':'blue',
-           kind: 'مسابقه', icon: '🏆', extra });
+           kind: 'مسابقه', icon: '🏆', extra,
+           timeFrom: (t.time || ''), timeTo: '', timeText: t.time ? String(t.time) : '' });
     });
     (window.Data.loadPrograms ? Data.loadPrograms() : []).forEach(p => {
       const d = D.dateFrom(p.start || p.date || '');
@@ -2832,7 +2833,9 @@ const sp = $('#st-podium');
       if (!d || isNaN(d)) return;
       const end = e.end ? D.dateFrom(e.end) : d;
       ev({ d, end, name: e.name, type, col: 'blue', kind: type, icon: TYPE_ICON[type] || '📌',
-           extra: 'رویداد سفارشی', schedule: e.schedule || null });
+           extra: 'رویداد سفارشی', schedule: e.schedule || null,
+           timeFrom: e.timeFrom || '', timeTo: e.timeTo || '',
+           timeText: (e.timeFrom || e.timeTo) ? (e.timeFrom || '—') + (e.timeTo ? ' تا ' + e.timeTo : '') : '' });
     });
     events.sort((a,b) => a.d - b.d);
     return events;
@@ -2902,7 +2905,7 @@ const sp = $('#st-podium');
       <div>
         <div style="font-size:12px;color:var(--muted)">رویداد بعدی</div>
         <div style="font-size:19px;font-weight:900" class="gold-text">${(TYPE_ICON[nx0.type]||'📌') + ' ' + esc(nx0.name)}</div>
-        <div style="font-size:11.5px;color:var(--muted);margin-top:3px">${nx0.type} • ${D.fa(nxJ.dd)} ${MONTHS[nxJ.mm-1]}</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:3px">${nx0.type} • ${D.fa(nxJ.dd)} ${MONTHS[nxJ.mm-1]}${nx0.timeText ? ' • 🕒 ' + esc(nx0.timeText) : ''}</div>
       </div>
       <div style="margin-right:auto;text-align:center">
         <div class="big-num gold-text">${D.fa(Math.max(0, leftDays))}</div>
@@ -2973,7 +2976,8 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
         const tx = imgX - 22;
         txt('رویداد بعدی', tx, hy + 72, '600', 22, MUT, 'right', 520);
         txt((TYPE_ICON[nx2.type] || '🏆') + '  ' + nx2.name, tx, hy + 128, '900', 44, GL, 'right', 520);
-        txt(nx2.type + '  •  ' + D.fa(j2.dd) + ' ' + MONTHS[j2.mm - 1], tx, hy + 178, '500', 22, MUT, 'right', 520);
+        txt(nx2.type + '  •  ' + D.fa(j2.dd) + ' ' + MONTHS[j2.mm - 1] + (nx2.timeText ? '  •  🕒 ' + nx2.timeText : ''),
+            tx, hy + 178, '500', 22, nx2.timeText ? GL : MUT, 'right', 520);
         const nxNum = hx + 118;
         txt(D.fa(left0), nxNum, hy + 128, '900', 92, GL);
         txt('روز تا شروع', nxNum, hy + 178, '500', 20, MUT);
@@ -2997,7 +3001,8 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
           c.fillStyle = 'rgba(255,255,255,.045)'; c.strokeStyle = col + '77'; c.lineWidth = 1.8; c.fill(); c.stroke();
           rrect(hx, y, 12, 96, 8); c.fillStyle = col; c.fill();
           txt((TYPE_ICON[e.type] || '') + '  ' + e.name, 560, y + 42, '800', 28, FG, 'center', 700);
-          txt(e.type + '  •  ' + D.fa(jj.dd) + ' ' + MONTHS[jj.mm - 1], 560, y + 74, '500', 18, MUT, 'center', 700);
+          txt(e.type + '  •  ' + D.fa(jj.dd) + ' ' + MONTHS[jj.mm - 1] + (e.timeText ? '  •  🕒 ' + e.timeText : ''),
+              560, y + 74, '500', 18, e.timeText ? GOLD : MUT, 'center', 700);
           txt(left <= 0 ? 'امروز' : D.fa(left) + ' روز', hx + hw - 70, y + 58, '900', 24, col);
         }
         /* تقویم پایین‌تر */
@@ -3074,7 +3079,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
           </div>
           <div class="cal-ev-body">
             <b>${e.icon} ${esc(e.name)}</b>
-            <div class="cal-ev-sub">${e.type}${range}${e.extra ? ' — ' + e.extra : ''}</div>
+            <div class="cal-ev-sub">${e.type}${range}${e.timeText ? ' • 🕒 ' + esc(e.timeText) : ''}${e.extra ? ' — ' + e.extra : ''}</div>
             ${e.schedule ? `<div class="cal-ev-sch">${e.schedule.map(s => `<span>${esc(s.label)}</span>`).join('')}</div>` : ''}
           </div>
           <span class="chip ${e.col}">${e.icon} ${e.kind}</span>
@@ -4611,6 +4616,6 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
     users: { list: loadUsers, save: saveUsers, seed: seedUsers, rec: userRec, isMain, isAdmin, label: userLabelFor },
     paClubMerged, paClubCardHtml, paSvgDonut, paData,
     /* قلاب تست: اجازهٔ اجرای صفحه‌ها بدون پوستهٔ ورود (فقط برای e2e/jsdom) */
-    _test: { pageMatch, pagePlayer, enterApp, go, setMatchSel: (id) => { matchSel = +id; } },
+    _test: { pageMatch, pagePlayer, enterApp, go, setMatchSel: (id) => { matchSel = +id; }, seasonCalendarEvents, pageCal },
   };
 })();

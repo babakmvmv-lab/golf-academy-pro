@@ -1596,6 +1596,9 @@
           if (Array.isArray(t.days) && t.days.length){ days = t.days; }
           else if (Array.isArray(t.holeIds) && t.holeIds.length){ days = [{ d: t.date, course: +t.course, holeIds: t.holeIds.slice(), label: 'روز ۱' }]; }
           if (days && days.length) arr.days = days;
+          /* CAL_TIME_V1 — ساعت شروع مسابقه هم روی ردیف می‌آید تا تقویم/استوری آن را داشته باشد */
+          if (t.time) arr.time = String(t.time);
+          if (Array.isArray(t.schedule) && t.schedule.length) arr.schedule = t.schedule;
           if (days && days.length > 1){
             const seen = new Set(); let n = 0;
             days.forEach(d => (d.holeIds || []).forEach(h => { if (!seen.has(+h)){ seen.add(+h); n++; } }));

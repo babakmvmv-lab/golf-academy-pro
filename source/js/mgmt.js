@@ -3819,7 +3819,10 @@
       <div class="field-grid" style="margin-top:10px">
         <div><label>تاریخ شروع <small>(شمسی)</small></label><div id="me-start"></div></div>
         <div><label>تاریخ پایان <small>(شمسی)</small></label><div id="me-end"></div></div>
+        <div><label>🕒 ساعت شروع</label><input class="input" id="me-time-from" type="time" value="08:00" style="width:100%;direction:ltr"></div>
+        <div><label>🕓 ساعت پایان</label><input class="input" id="me-time-to" type="time" value="12:00" style="width:100%;direction:ltr"></div>
       </div>
+      <div style="font-size:10.5px;color:var(--muted);margin-top:-4px">این ساعت‌ها در تقویم، در فهرست رویدادها و در <b style="color:var(--gold-l)">استوری تقویم فصل</b> نشان داده می‌شوند.</div>
       <div id="me-schedule" style="margin-top:12px"></div>
       <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
         <button class="btn sm" id="me-add" style="min-width:150px">📅 ثبت رویداد در تقویم</button>
@@ -3877,8 +3880,18 @@
       const schedule = [];
       $$('.me-day-sel').forEach(s => schedule.push({ offset: +s.dataset.i, label: s.value }));
       const lst = customEvents();
+      /* CAL_TIME_V1 — ساعت شروع/پایان رویداد (اختیاری، خالی = بدون ساعت) */
+      const tFrom = ($('#me-time-from') ? $('#me-time-from').value : '') || '';
+      const tTo   = ($('#me-time-to')   ? $('#me-time-to').value   : '') || '';
+      /* مقایسهٔ عددی — مقایسهٔ رشته‌ای «۹:۰۰» > «۱۰:۰۰» را غلط می‌سنجد */
+      const tMin = v => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+      const nFrom = tMin(tFrom), nTo = tMin(tTo);
+      if (nFrom !== null && nTo !== null && nTo <= nFrom){
+        APP.toast('ساعت پایان باید بعد از ساعت شروع باشد', 'red'); return;
+      }
       const obj = { name: name || 'رویداد ' + D.fa(lst.length+1), type: $('#me-type').value, col: $('#me-col').value,
-        pts: Math.max(0, +($('#me-pts').value || 0)), start, end, schedule };
+        pts: Math.max(0, +($('#me-pts').value || 0)), start, end, schedule,
+        timeFrom: tFrom, timeTo: tTo };
       if (editingIdx >= 0 && lst[editingIdx]){
         Object.assign(lst[editingIdx], obj);
         APP.toast('رویداد «' + name + '» ویرایش و ذخیره شد ✓', 'green');
@@ -3890,6 +3903,8 @@
       editingIdx = -1; setBtn();
       $('#me-name').value = '';
       $('#me-type').value = 'مسابقه'; $('#me-col').value = 'green'; $('#me-pts').value = 5;
+      if ($('#me-time-from')) $('#me-time-from').value = '08:00';
+      if ($('#me-time-to'))   $('#me-time-to').value = '12:00';
       renderMeList();
     });
 
@@ -3971,10 +3986,10 @@
         return `<div class="h-item" style="align-items:flex-start">
           <span class="h-day" style="min-width:86px">${D.fa(j.dd)} ${j.monthFa}</span>
           <span style="flex:1"><b>${esc(e.name)}</b> <span class="chip gold" title="امتیازی که هر شرکت‌کننده می‌گیرد">🎯 ${D.fa(e.pts||0)} امتیاز</span>
-            <div style="font-size:10.5px;color:var(--muted)">${esc(e.type||'')}${n>1?' • '+D.fa(n)+' روز':''}${sch?' • '+sch:''}${(e.participants||[]).length?' • 👥 '+D.fa(e.participants.length)+' شرکت‌کننده':''}</div>
+            <div style="font-size:10.5px;color:var(--muted)">${esc(e.type||'')}${(e.timeFrom||e.timeTo)?' • 🕒 '+esc(e.timeFrom||'—')+(e.timeTo?' تا '+esc(e.timeTo):''):''}${n>1?' • '+D.fa(n)+' روز':''}${sch?' • '+sch:''}${(e.participants||[]).length?' • 👥 '+D.fa(e.participants.length)+' شرکت‌کننده':''}</div>
           </span>
           <button class="btn sm ghost" data-partme="${i}" title="انتخاب بازیکنان شرکت‌کننده — هرکدام ${D.fa(e.pts||0)} امتیاز می‌گیرند">👥</button>
-          <button class="btn sm ghost" data-edme="${i}" title="ویرایش (نام، نوع، رنگ، امتیاز، تاریخ)">✏️</button>
+          <button class="btn sm ghost" data-edme="${i}" title="ویرایش (نام، نوع، رنگ، امتیاز، تاریخ، ساعت)">✏️</button>
           <button class="btn sm danger" data-delme="${i}">🗑</button></div>`;
       }).join('')}</div>` : '<div style="color:var(--muted);font-size:12.5px;padding:8px">رویداد سفارشی ثبت نشده است.</div>';
     $$('#me-list [data-delme]').forEach(b => b.addEventListener('click', () => {
@@ -3992,6 +4007,8 @@
       $('#me-pts').value = (e.pts !== undefined && e.pts !== null) ? e.pts : 5;
       if (e.start) $('#me-start')._set(e.start);
       if (e.end) $('#me-end')._set(e.end);
+      if ($('#me-time-from')) $('#me-time-from').value = e.timeFrom || '';
+      if ($('#me-time-to'))   $('#me-time-to').value = e.timeTo || '';
       renderSchedule();
       if ($('#me-name').scrollIntoView) $('#me-name').scrollIntoView({ behavior:'smooth', block:'center' });
       APP.toast('در حال ویرایش «' + (e.name||'') + '» — پس از تغییر، ذخیرهٔ ویرایش را بزنید', 'gold');
@@ -7192,6 +7209,6 @@
     _test: { scFinalize, scDraftLoad, scDraftSave, scDraftTour, syncResultsFromCards, scAutoFinalize,
              finalizeTournament, scWithdraw, scPenalty, scRemovePlayer, isMulti, dayHolesOf, dayFinal,
              mgmtTournaments, mgmtResults, pageMgmt, renderMgmtTab, tourReport, openScoreWizard, openScorecardModal, get mgmtTab(){ return mgmtTab; }, set mgmtTab(v){ mgmtTab = v; },
-             defaultDays, playDaysCount, multiDayBoxHtml },
+             defaultDays, playDaysCount, multiDayBoxHtml, mgmtCalendar },
   };
 })();

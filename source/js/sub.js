@@ -99,7 +99,7 @@
         { id: 'player.smart.live', t: 'آنالیز آخرین ضربه‌ها (زنده)' },
         { id: 'player.smart.archive', t: 'آرشیو نمودار جلسات' },
         { id: 'player.smart.notes', t: 'یادداشت‌های مربی' } ] } ] },
-    { id: 'match', t: 'فرماندهی مسابقه', ic: '🥇', kids: [
+    { id: 'match', t: 'فرماندهی مسابقه', ic: '<span class="pc-medal gold"></span>', kids: [
       { id: 'match.stats', t: 'کارت‌های آمار مسابقه' },
       { id: 'match.results', t: 'نتایج بازیکنان' },
       { id: 'match.birdies', t: 'پرنده‌های هر بازیکن' },

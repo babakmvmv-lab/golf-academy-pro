@@ -980,10 +980,10 @@
     const v = $('#view');
     const tabs = [
       ['academy','🏛️',L('admin.academy','تنظیمات آکادمی')],
-      ['players','👥',L('admin.players','بازیکنان')], ['courses','🗺️',L('admin.courses','زمین‌ها')], ['tournaments','🏆',L('admin.tournaments','مسابقات')],
+      ['players','👥',L('admin.players','بازیکنان')], ['courses','🗺️',L('admin.courses','زمین‌ها')], ['tournaments',PC_MEDALS.html(1),L('admin.tournaments','مسابقات')],
       ['programs','🎓',L('admin.programs','دوره‌ها')], ['results','⛳',L('admin.results','نتایج')], ['calendar','📅',L('admin.calendar','تقویم')],
       ['reception','🛎️',L('admin.reception','رسپشن')], ['contact','📞',L('admin.contact','تماس با ما')], ['info','ℹ️',L('admin.info','اطلاعات')], ['users','🔐',L('admin.users','یوزرها')],
-      ['coins','🪙',L('admin.coins','درخواست سکه')], ['honor','🏅',L('admin.honor','رنک و آواتار')], ['shop','🛍️',L('admin.shop','فروشگاه آواتار')],
+      ['coins','🪙',L('admin.coins','درخواست سکه')], ['honor',PC_MEDALS.html(1,'lg'),L('admin.honor','رنک و آواتار')], ['shop','🛍️',L('admin.shop','فروشگاه آواتار')],
       ['battle','⚔️',L('admin.battle','نبرد میدان‌ها')], ['avatars','🌸',L('admin.avatars','سرزمین آواتارها')], ['labels','✏️',L('admin.labels','ویرایش آیتم‌ها')],
     ];
     v.innerHTML = `
@@ -3028,9 +3028,9 @@
           <input class="input" id="mt-mini-holes" type="number" min="1" max="36" step="1" value="18" inputmode="numeric" style="width:100%">
           <div style="font-size:10.5px;color:var(--muted);margin-top:4px">مینی گلف زمین و قانون مسابقه ندارد؛ فقط تعداد حفره‌ها را وارد کنید (۱ تا ۳۶).</div>
         </div>
-        <div><label>🏆 امتیاز نفر اول</label><input class="input" id="mt-p1" type="number" min="0" value="20" style="width:100%"></div>
-        <div><label>🥈 امتیاز نفر دوم</label><input class="input" id="mt-p2" type="number" min="0" value="15" style="width:100%"></div>
-        <div><label>🥉 امتیاز نفر سوم</label><input class="input" id="mt-p3" type="number" min="0" value="10" style="width:100%"></div>
+        <div><label>${PC_MEDALS.html(1)} امتیاز نفر اول</label><input class="input" id="mt-p1" type="number" min="0" value="20" style="width:100%"></div>
+        <div><label>${PC_MEDALS.html(2)} امتیاز نفر دوم</label><input class="input" id="mt-p2" type="number" min="0" value="15" style="width:100%"></div>
+        <div><label>${PC_MEDALS.html(3)} امتیاز نفر سوم</label><input class="input" id="mt-p3" type="number" min="0" value="10" style="width:100%"></div>
         <div><label>🎟 امتیاز شرکت</label><input class="input" id="mt-entry" type="number" min="0" value="5" style="width:100%"></div>
       </div>
       <div id="mt-holes-box" style="margin-top:12px"></div>
@@ -3056,7 +3056,7 @@
       const j = D.jalaliInfo(D.dateFrom(t[5]));
       return `<tr>
         <td class="num">${D.fa(t[0])}</td><td><b>${esc(t[1])}</b> ${base?'<span class="chip dim">پایه</span>':'<span class="chip purple">سفارشی</span>'}${!base && rule==='full'?' <span class="chip gold" title="سقف ضربهٔ هر حفره: پار۳≤۷، پار۴≤۹، پار۵≤۱۱">⚖️ فول</span>':''}
-          <div style="font-size:10px;color:var(--muted);margin-top:3px">🏆${D.fa(pr[0])} 🥈${D.fa(pr[1])} 🥉${D.fa(pr[2])} 🎟${D.fa(pr[3])}</div></td>
+          <div style="font-size:10px;color:var(--muted);margin-top:3px">${PC_MEDALS.html(1)}${D.fa(pr[0])} ${PC_MEDALS.html(2)}${D.fa(pr[1])} ${PC_MEDALS.html(3)}${D.fa(pr[2])} 🎟${D.fa(pr[3])}</div></td>
         <td><span class="chip ${t[2]===4?'purple':t[2]===1?'gold':t[2]===2?'green':'blue'}">${D.isMiniTour && D.isMiniTour(t) ? '⛳ مینی گلف' : ('سطح ' + D.fa(t[2]))}</span></td>
         <td style="color:var(--muted)">${D.isMiniTour && D.isMiniTour(t) ? '—' : esc(D.COURSE_NAME[t[3]]||'—')}</td>
         <td style="color:var(--muted);font-size:11px">${D.isMultiDay && D.isMultiDay(t)
@@ -3349,7 +3349,7 @@
       </div>
       <div id="et-holes-box" style="margin-top:12px"></div>
       <div id="et-days-box" style="margin-top:12px"></div>
-      <div class="form-section" style="margin-top:10px">🏆 امتیازهای مسابقه</div>
+      <div class="form-section" style="margin-top:10px">${PC_MEDALS.trophyHtml(1,'',20)} امتیازهای مسابقه</div>
       <div class="field-grid">
         <div><label>نفر اول</label><input class="input" id="et-p1" type="number" min="0" value="${D.prizesOf(t)[0]}" style="width:100%"></div>
         <div><label>نفر دوم</label><input class="input" id="et-p2" type="number" min="0" value="${D.prizesOf(t)[1]}" style="width:100%"></div>
@@ -3534,7 +3534,7 @@
     }
     const prizeRow = opts.prizes ? `
       <div style="font-size:11.5px;color:var(--muted);margin:8px 0;text-align:center">
-        🏆 اول <b class="gold-text">${D.fa(opts.prizes[0])}</b> &nbsp;🥈 دوم <b class="gold-text">${D.fa(opts.prizes[1])}</b> &nbsp;🥉 سوم <b class="gold-text">${D.fa(opts.prizes[2])}</b> &nbsp;🎟 شرکت <b class="gold-text">${D.fa(opts.prizes[3])}</b> امتیاز
+        ${PC_MEDALS.html(1)} اول <b class="gold-text">${D.fa(opts.prizes[0])}</b> &nbsp;${PC_MEDALS.html(2)} دوم <b class="gold-text">${D.fa(opts.prizes[1])}</b> &nbsp;${PC_MEDALS.html(3)} سوم <b class="gold-text">${D.fa(opts.prizes[2])}</b> &nbsp;🎟 شرکت <b class="gold-text">${D.fa(opts.prizes[3])}</b> امتیاز
       </div>` : '';
     m.innerHTML = `
     <div class="glass gold-border" style="width:min(860px,95vw);padding:20px;max-height:92vh;overflow:auto">
@@ -3555,7 +3555,7 @@
         </div>
       </div>
       ${opts.hideTop ? '' : `
-      <div class="form-section" style="margin-top:12px">🏆 نفرات برتر (انتخاب از شرکت‌کنندگان — بقیه امتیاز شرکت می‌گیرند)</div>
+      <div class="form-section" style="margin-top:12px">${PC_MEDALS.html(1)} نفرات برتر (انتخاب از شرکت‌کنندگان — بقیه امتیاز شرکت می‌گیرند)</div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
         <label class="lbl">نفر اول:</label><select class="sel" id="rp-1" style="min-width:150px"></select>
         <label class="lbl">نفر دوم:</label><select class="sel" id="rp-2" style="min-width:150px"></select>
@@ -3654,11 +3654,11 @@
       <div style="margin-top:10px"><label>اطلاعات دوره / توضیحات</label>
         <textarea class="input" id="pr-info" rows="2" style="width:100%;margin-top:5px;resize:vertical" placeholder="مثلاً: تمرین ضربات کوتاه با مربی — شنبه‌ها"></textarea>
       </div>
-      <div class="form-section" style="margin-top:10px">🏆 امتیازهای دوره</div>
+      <div class="form-section" style="margin-top:10px">${PC_MEDALS.trophyHtml(1,'',20)} امتیازهای دوره</div>
       <div class="field-grid">
-        <div><label>🥇 نفر اول</label><input class="input" id="pr-p1" type="number" min="0" value="10" style="width:100%"></div>
-        <div><label>🥈 نفر دوم</label><input class="input" id="pr-p2" type="number" min="0" value="7" style="width:100%"></div>
-        <div><label>🥉 نفر سوم</label><input class="input" id="pr-p3" type="number" min="0" value="5" style="width:100%"></div>
+        <div><label>${PC_MEDALS.html(1)} نفر اول</label><input class="input" id="pr-p1" type="number" min="0" value="10" style="width:100%"></div>
+        <div><label>${PC_MEDALS.html(2)} نفر دوم</label><input class="input" id="pr-p2" type="number" min="0" value="7" style="width:100%"></div>
+        <div><label>${PC_MEDALS.html(3)} نفر سوم</label><input class="input" id="pr-p3" type="number" min="0" value="5" style="width:100%"></div>
         <div><label>🎟 امتیاز شرکت</label><input class="input" id="pr-entry" type="number" min="0" value="2" style="width:100%"></div>
       </div>
       <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
@@ -3682,7 +3682,7 @@
           <span style="flex:1">
             <b>${PROG_TYPES.find(x=>x[0]===p.type)?PROG_TYPES.find(x=>x[0]===p.type)[1]:'📌'} ${esc(p.name)}</b>
             <div style="font-size:10.5px;color:var(--muted);margin-top:3px">
-              ${esc(p.type||'')} • 🥇${D.fa(+p.p1||0)} 🥈${D.fa(+p.p2||0)} 🥉${D.fa(+p.p3||0)} 🎟${D.fa(+p.entry||0)} ${p.info ? '• ' + esc(String(p.info).slice(0,60)) : ''}
+              ${esc(p.type||'')} • ${PC_MEDALS.html(1)}${D.fa(+p.p1||0)} ${PC_MEDALS.html(2)}${D.fa(+p.p2||0)} ${PC_MEDALS.html(3)}${D.fa(+p.p3||0)} 🎟${D.fa(+p.entry||0)} ${p.info ? '• ' + esc(String(p.info).slice(0,60)) : ''}
               ${n ? `• <span class="chip green">${D.fa(n)} شرکت‌کننده</span>` : ''}
             </div>
           </span>
@@ -3792,7 +3792,7 @@
       <div class="field-grid" style="margin-top:10px">
         <div class="span2"><label>نام رویداد</label><input class="input" id="me-name" style="width:100%" placeholder="مثلاً: اردوی هفتگی"></div>
         <div><label>نوع</label><select class="sel" id="me-type" style="width:100%">
-          <option value="مسابقه">🏆 مسابقه</option><option value="تمرین">🏌️ تمرین</option><option value="کلاس">📚 کلاس</option><option value="اردو">⛺ اردو</option>
+          <option value="مسابقه">مسابقه</option><option value="تمرین">🏌️ تمرین</option><option value="کلاس">📚 کلاس</option><option value="اردو">⛺ اردو</option>
         </select></div>
         <div><label>رنگ</label><select class="sel" id="me-col" style="width:100%">
           <option value="green">سبز</option><option value="gold">طلایی</option><option value="blue">آبی</option><option value="purple">بنفش</option><option value="orange">نارنجی</option><option value="red">قرمز</option>
@@ -4502,7 +4502,7 @@
     const ptsOfRank = k => k === 1 ? pr[0] : k === 2 ? pr[1] : k === 3 ? pr[2] : pr[3];
     const nameOf = pid => { const s2 = String(pid); if (s2.startsWith('free:')) return s2.slice(5); const pl = gstate().S.players.find(p => p[0] === pid); return pl ? pl[1] : ('بازیکن ' + D.fa(pid)); };
     const fa = v => D.fa(v);
-    const medals = ['🥇', '🥈', '🥉'];
+    const medals = [PC_MEDALS.html(1), PC_MEDALS.html(2), PC_MEDALS.html(3)];
     /* MULTIDAY_V1 — استوری هم از همان موتور رتبه‌بندی می‌آید تا اعداد با پنل یکی باشد */
     const _wdS = (D.loadResults()[t[0]] || {}).withdrawn || {};
     const list2 = (Array.isArray(pars) && pars.length && !(D.isMultiDay && D.isMultiDay(t)))
@@ -4670,12 +4670,16 @@
                     c.restore();
                   } catch (e) { try { c.restore(); } catch (e2) {} }
                 }
-                /* مدال */
-                /* STORY_MEDAL_V13 — ایموجی صریح بر اساس رتبه (نه index آرایه؛ چون
-                   ترتیب نمایش [۳،۱،۲] است و رنگ مدال باید با rank هم‌خوان باشد). */
-                const medalIcon = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : '🥉';
-                gradText(medalIcon, x + cw / 2, y + (is1 ? 88 : 74),
-                         '400', is1 ? 68 : 54, is1 ? '#ffe38a' : '#f0e8d6', is1 ? '#c4a040' : '#b8c2cc', 'center', .5, 12);
+                /* MEDALS_V1 — مدال سه‌بعدی واقعی جای ایموجی.
+                   ترتیب نمایش [۳،۱،۲] است، پس رنگ از r.rank گرفته می‌شود نه index. */
+                const medalSize = is1 ? 96 : 74;
+                try {
+                  PC_MEDALS.paint(c, r.rank, x + cw / 2, y + (is1 ? 74 : 62), medalSize, { shadow: true });
+                } catch (e) {
+                  const medalIcon = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : '🥉';
+                  gradText(medalIcon, x + cw / 2, y + (is1 ? 88 : 74),
+                           '400', is1 ? 68 : 54, is1 ? '#ffe38a' : '#f0e8d6', is1 ? '#c4a040' : '#b8c2cc', 'center', .5, 12);
+                }
                 /* نام */
                 txt(r.name, x + cw / 2, y + (is1 ? 142 : 118), 800, 30, '#f0e8d6', 'center', cw - 26);
                 /* ضربهٔ کل — عدد بزرگ طلایی */
@@ -4998,7 +5002,7 @@
           c.fillStyle = 'rgba(255,255,255,.028)';
           rrect(58, yy - rowH + 18, W - 116, rowH - 8, 12); c.fill();
         }
-        const medal = r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : null;
+        const medal = r.rank <= 3 ? PC_MEDALS.html(r.rank) : null;
         if (medal) txt(medal, W - 96, yy, 700, fs, GL);
         else txt(fa(r.rank), W - 96, yy, 700, fs, FG);
         nameTxt(r.name, W - 300, yy, 380, fs, r.rank <= 3 ? '#ffffff' : FG);
@@ -5113,7 +5117,7 @@
       const ana = analysis();
       const dTabs = ana.dayTables;
       const wRows = ana.withdrawn;
-      const medals = ['🥇','🥈','🥉'];
+      const medals = [PC_MEDALS.html(1), PC_MEDALS.html(2), PC_MEDALS.html(3)];
       const freeList = ((D.loadResults()[t[0]] || {}).free) || [];
       /* LIVE_BAR_V1 — نوار شفافیت: چند نفر در حال ثبت و هر کدام چند میدان.
          تا کاربر بداند چرا کارتی «در انتظار» است، حتی اگر یک میدان بیشتر ثبت نشده باشد. */
@@ -5142,7 +5146,7 @@
             <div style="font-size:12px;color:var(--muted);line-height:2">
               📅 ${D.fa(jj.dd)} ${jj.monthFa} ${D.fa(jj.yy)} • سطح ${D.fa(t[2])}<br>
               ${dayLine}<br>
-              🏆 ${D.fa(pr[0])} • 🥈 ${D.fa(pr[1])} • 🥉 ${D.fa(pr[2])} • 🎟 ${D.fa(pr[3])} امتیاز
+              ${PC_MEDALS.html(1)} ${D.fa(pr[0])} • ${PC_MEDALS.html(2)} ${D.fa(pr[1])} • ${PC_MEDALS.html(3)} ${D.fa(pr[2])} • 🎟 ${D.fa(pr[3])} امتیاز
             </div>
             <div style="margin-top:16px;border-top:1px dashed var(--line-soft);padding-top:14px;font-size:12px;line-height:2.1">
               <b style="color:var(--gold-l)">هنوز اسکورکارتی برای این مسابقه ثبت نشده.</b><br>
@@ -5165,7 +5169,7 @@
         <div class="tr-head" style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
           <div style="flex:1">
             <div style="font-weight:900;font-size:17px">🏁 گزارش پایانی — ${esc(t[1])}</div>
-            <div style="font-size:11px;color:var(--muted);margin-top:4px">${esc(D.COURSE_NAME[t[3]] || '—')} • ${esc(holeIds.map(h => holeName(h)).join('، '))} • <b style="color:var(--gold-l)">مجموع پار: ${D.fa(tourPar)}</b> • 🏆${D.fa(pr[0])} 🥈${D.fa(pr[1])} 🥉${D.fa(pr[2])} 🎟 شرکت ${D.fa(pr[3])} امتیاز • تاریخ ${D.isoToShamsi ? D.fa(D.isoToShamsi(String((t[5] || '')).slice(0, 10))) : ''}</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:4px">${esc(D.COURSE_NAME[t[3]] || '—')} • ${esc(holeIds.map(h => holeName(h)).join('، '))} • <b style="color:var(--gold-l)">مجموع پار: ${D.fa(tourPar)}</b> • ${PC_MEDALS.html(1)}${D.fa(pr[0])} ${PC_MEDALS.html(2)}${D.fa(pr[1])} ${PC_MEDALS.html(3)}${D.fa(pr[2])} 🎟 شرکت ${D.fa(pr[3])} امتیاز • تاریخ ${D.isoToShamsi ? D.fa(D.isoToShamsi(String((t[5] || '')).slice(0, 10))) : ''}</div>
           </div>
           <button class="btn sm ghost" id="tr-part" data-no-pdf title="ویرایش لیست شرکت‌کنندگان (شامل بازیکن آزاد)">👥 شرکت‌کنندگان</button>
           <button class="btn sm ghost" id="tr-x" title="بستن گزارش" data-no-pdf>✕</button>
@@ -5381,7 +5385,7 @@
       /* 📄 خروجی PDF برنددار: یک برگهٔ A4 — سربرگ آکادمی + سکوی افتخار + جدول نهایی */
       if (pb) pb.addEventListener('click', () => {
         const list = rows();
-        const medals = ['🥇', '🥈', '🥉'];
+        const medals = [PC_MEDALS.html(1), PC_MEDALS.html(2), PC_MEDALS.html(3)];
         const dateF = t[5] && D.isoToShamsi ? D.fa(D.isoToShamsi(String(t[5]).slice(0, 10))) : '—';
         const podium = list.filter((_, i) => i < 3).map((r, i) => ({ v: medals[i] + ' ' + esc(r.name), l: ['قهرمان مسابقه', 'نایب‌قهرمان', 'سه‌نفرهٔ سوم'][i] }));
         podium.push({ v: D.fa(list.filter(r => r.diff < 0).length), l: 'بازیکن زیر پار' });
@@ -5392,7 +5396,7 @@
           sub: multi
             ? D.fa(daysDef.length) + ' روز • ' + esc(daysDef.map(d => D.fa((D.jalaliInfo(new Date(D.dateFrom(d.d)))).dd) + ' ' + (D.jalaliInfo(new Date(D.dateFrom(d.d)))).monthFa).join(' / ')) + ' • مجموع پار کل ' + D.fa(tourPar)
             : esc(D.COURSE_NAME[t[3]] || '') + ' • ' + holeIds.map(h => holeName(h)).join('، ') + ' • مجموع پار ' + D.fa(tourPar),
-          meta: ['📅 ' + dateF, '🏆 اول ' + D.fa(pr[0]) + ' امتیاز', '🥈 دوم ' + D.fa(pr[1]), '🥉 سوم ' + D.fa(pr[2]), '🎟 شرکت ' + D.fa(pr[3])],
+          meta: ['📅 ' + dateF, PC_MEDALS.html(1,'disc') + ' اول ' + D.fa(pr[0]) + ' امتیاز', PC_MEDALS.html(2,'disc') + ' دوم ' + D.fa(pr[1]), PC_MEDALS.html(3,'disc') + ' سوم ' + D.fa(pr[2]), '🎟 شرکت ' + D.fa(pr[3])],
           kpis: podium,
           sections: (multi ? ana.dayTables.filter(d => d.rows.length).map(dt => ({
             h: 'خروجی ' + dt.label + (dt.complete ? ' ✔' : ' (در جریان)'),
@@ -5872,7 +5876,7 @@
         <tr style="color:var(--muted);font-size:10.5px"><td></td><td style="color:var(--muted)">پار</td>${pars.map(p => `<td class="num">${D.fa(p)}</td>`).join('')}<td class="num">${D.fa(parTotal)}</td><td></td></tr></thead>
         <tbody>${rows.map((r,i) => {
           const ref = live ? r.delta : (r.total - parTotal);
-          const medal = (i === 0 && r.played) ? '🥇' : (i === 1 && r.played) ? '🥈' : (i === 2 && r.played) ? '🥉' : '';
+          const medal = r.played && i < 3 ? PC_MEDALS.html(i+1) : '';
           const status = r.withdrawn
             ? `<span class="chip" style="font-size:9px;background:rgba(229,57,53,.14);border:1px solid rgba(229,57,53,.45);color:#ffb0b0;font-weight:800">انصراف</span>`
             : r.live
@@ -6338,7 +6342,7 @@
           <span class="chip ${done?'green':has?'gold':'gold'}">${done?'🏁 ثبت نهایی شده':has?'ثبت شده ✓':'بدون نتیجه'}</span>
         </div>
         <div style="font-size:10.5px;color:var(--muted);margin-top:4px">${D.fa(j.dd)} ${j.monthFa} • ${D.isMiniTour && D.isMiniTour(t) ? ('⛳ مینی گلف • ' + D.fa(t[4]) + ' حفره') : ('سطح ' + D.fa(t[2]) + ' • ' + esc(D.COURSE_NAME[t[3]]||'—'))}${has ? ` • 👥 ${D.fa((has.participants||[]).length + (has.free||[]).length)} نفر${(has.free||[]).length ? ' (' + D.fa(has.free.length) + ' آزاد)' : ''}` : ''}</div>
-        <div style="font-size:10px;color:var(--muted);margin-top:3px">🏆${D.fa(pr[0])} 🥈${D.fa(pr[1])} 🥉${D.fa(pr[2])} 🎟${D.fa(pr[3])}</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:3px">${PC_MEDALS.html(1)}${D.fa(pr[0])} ${PC_MEDALS.html(2)}${D.fa(pr[1])} ${PC_MEDALS.html(3)}${D.fa(pr[2])} 🎟${D.fa(pr[3])}</div>
         <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
           <button class="btn sm" data-mrset="${t[0]}">👥 انتخاب شرکت‌کنندگان</button>
           <button class="btn sm ghost" data-mrcard="${t[0]}" title="نمایش اسکورکارت مسابقه">📋 اسکورکارت</button>
@@ -6974,7 +6978,7 @@
     <div class="glass" style="margin-bottom:16px">
       <div class="card-head"><span class="ic">👛</span><h3>کیف‌پول اعضا</h3><span class="tag">${D.fa(wallets.length)} عضو</span></div>
       <div style="overflow-x:auto"><table class="tbl"><thead><tr>
-        <th>عضو</th><th>یوزر</th><th>موجودی کل</th><th>🏆 قهرمانی (خودکار)</th><th>ثبت‌شده</th><th>تراکنش‌ها</th><th>عملیات</th>
+        <th>عضو</th><th>یوزر</th><th>موجودی کل</th><th>${PC_MEDALS.html(1)} قهرمانی (خودکار)</th><th>ثبت‌شده</th><th>تراکنش‌ها</th><th>عملیات</th>
       </tr></thead><tbody>
         ${wallets.map(w => `<tr data-wu="${esc(w.u.user)}">
           <td>${esc(w.u.name || w.u.user)}</td><td style="direction:ltr">${esc(w.u.user)}</td>
@@ -7063,7 +7067,7 @@
     const prevHonor = { lv: r.lv, rank: r, pts: r.pts, next: rs[r.lv] || null, prog: 60 };
     body.innerHTML = `
     <div class="glass gold-border" style="margin-bottom:16px">
-      <div class="card-head"><span class="ic">🏅</span><h3>Avatar Rank Appearance — ظاهر آواتار بر اساس رنک</h3><span class="tag">Data Driven</span>
+      <div class="card-head"><span class="ic" style="display:inline-flex;align-items:center;justify-content:center">${PC_MEDALS.html(1,'lg')}</span><h3>Avatar Rank Appearance — ظاهر آواتار بر اساس رنک</h3><span class="tag">Data Driven</span>
         <button class="btn sm" id="hr-pdf" style="margin-right:auto">📄 PDF همهٔ رنک‌ها</button>
         <button class="btn sm ghost" id="hr-guide">راهنمای رنک‌ها</button>
         <button class="btn sm ghost" id="hr-rules-open">⚙️ منطق ارتقاء</button>

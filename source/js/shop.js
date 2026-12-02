@@ -168,7 +168,7 @@
         ${bundles.length ? `<div class="as-outfit-wrap">${bundlesHTML(bundles, owned)}</div>` : ''}`}
 
         <div class="as-feats">
-          <div class="as-feat"><span>🏆</span><div><b>نمایش در مسابقات</b><small>در همهٔ مسابقات بدرخشید</small></div></div>
+          <div class="as-feat"><span>'+PC_MEDALS.html(1,'lg')+'</span><div><b>نمایش در مسابقات</b><small>در همهٔ مسابقات بدرخشید</small></div></div>
           <div class="as-feat"><span>✨</span><div><b>افزایش امتیاز</b><small>استایل بهتر، امتیاز بیشتر</small></div></div>
           <div class="as-feat"><span>🎨</span><div><b>استایل منحصر به فرد</b><small>اوتار خود را خاص کنید</small></div></div>
           <div class="as-feat"><span>✅</span><div><b>کیفیت بالا</b><small>بهترین برندهای گلف دنیا</small></div></div>

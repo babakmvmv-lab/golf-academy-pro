@@ -32,6 +32,9 @@ SIZES = {
     'ev_tour.webp':     (420, 82), 'ev_meeting.webp': (420, 82),
     'ev_ceremony.webp': (420, 82), 'ev_free.webp': (420, 82),
     'ev_arrival.webp':  (420, 82),
+    # MEDALS_V1 — جام و مدال سه‌بعدی (پس‌زمینهٔ شفاف)
+    'trophy_gold.webp':   (512, 88), 'trophy_silver.webp': (512, 88), 'trophy_bronze.webp': (512, 88),
+    'medal_gold.webp':    (256, 90), 'medal_silver.webp':  (256, 90), 'medal_bronze.webp':  (256, 90),
 }
 
 def img_uri(name):
@@ -87,7 +90,7 @@ def main():
                       '<style>' + lcss + '</style>', html)
 
     # 3) inline JS in load order
-    for jsname in ['device', 'auth', 'cloud', 'labels', 'holidays', 'data', 'brand', 'sub', 'charts', 'qrcode.min', 'qr-webp', 'img-fit', 'battle', 'landing', 'jdate', 'avatar', 'rank-guide', 'shop', 'mgmt', 'smartplay', 'leaflet', 'mis-golf', 'coursegeo', 'earthshot', 'earthmap', 'ga-backup', 'app']:
+    for jsname in ['device', 'auth', 'cloud', 'labels', 'holidays', 'data', 'brand', 'sub', 'charts', 'qrcode.min', 'qr-webp', 'img-fit', 'battle', 'landing', 'jdate', 'avatar', 'medals', 'rank-guide', 'shop', 'mgmt', 'smartplay', 'leaflet', 'mis-golf', 'coursegeo', 'earthshot', 'earthmap', 'ga-backup', 'app']:
         js = open(os.path.join(ROOT, 'js', jsname + '.js'), encoding='utf-8').read()
         html = re.sub(rf'<script src="js/{jsname}\.js"></script>',
                       lambda m: '<script>' + js + '</script>', html)
@@ -99,6 +102,10 @@ def main():
         # Only rewrite a relative asset path; keep canonical absolute metadata URLs intact.
         asset_ref = re.compile(r'(?<![A-Za-z0-9._~/-])assets/' + re.escape(name) + r'(?![A-Za-z0-9._-])')
         html = asset_ref.sub(lambda m: uri, html)
+        # MEDALS_V1 — CSS references are written as url(../assets/x.webp) because style.css
+        # lives in css/; inline those too or the single-file build loses the medals.
+        css_ref = re.compile(r'(?<![A-Za-z0-9._~/-])\.\./assets/' + re.escape(name) + r'(?![A-Za-z0-9._-])')
+        html = css_ref.sub(lambda m: uri, html)
 
     out = os.path.join(ROOT, 'GolfAcademy_PRO.html')
     with open(out, 'w', encoding='utf-8') as f:

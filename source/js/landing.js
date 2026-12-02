@@ -449,8 +449,8 @@ function liveState(){
 }
 function medalsOf(r){
   var m = '';
-  if (r.rank === 1) m += '🥇'; else if (r.rank === 2) m += '🥈'; else if (r.rank === 3) m += '🥉';
-  if (r.win > 1) m += ' 🏅×' + D.fa(r.win);
+  if (r.rank >= 1 && r.rank <= 3) m += PC_MEDALS.html(r.rank,'disc');
+  if (r.win > 1) m += ' ' + PC_MEDALS.html(1,'disc') + '×' + D.fa(r.win);
   return m || '—';
 }
 function photoOf(pid){
@@ -563,7 +563,7 @@ var DOCK = [
   ['contact','📞','landing.contact','تماس با ما'],
   ['info','ℹ️','landing.info','اطلاعات'],
   ['cal','📅','landing.calendar','تقویم آکادمی'],
-  ['rec','🏆','landing.records','رکوردداران']
+  ['rec',PC_MEDALS.trophyHtml(1,'',22),'landing.records','رکوردداران']
 ];
 function renderDock(){
   var h = '';
@@ -733,7 +733,7 @@ function panelCal(){
   h += mh;
   var smm = monthSel + 1;   /* ماه شمسی انتخاب‌شده (۱..۱۲) */
   var rows = [];
-  var TYPE_ICON = { 'مسابقه':'🏆', 'کلاس':'🎓', 'دوره':'🎓', 'تمرین':'🏌️', 'اردو':'🏕️' };
+  var TYPE_ICON = { 'مسابقه':PC_MEDALS.trophyHtml(1,'',22), 'کلاس':'🎓', 'دوره':'🎓', 'تمرین':'🏌️', 'اردو':'🏕️' };
   function pushIt(o){ /* فیلتر ماه شمسی — تقسیم‌بندی تاریخ میلادی قبلاً اشتباه بود */
     try {
       var j0 = D.jalaliInfo(o.d);
@@ -798,8 +798,8 @@ function panelCal(){
 }
 function panelRecords(){
   var A = liveState();
-  var h = '<div class="hd"><span class="ic">🏆</span><h3>' + esc(L('landing.records','رکوردداران')) + ' فصل ۱۴۰۵</h3><span class="tg">تالار افتخارات</span></div>';
-  var cups = [ ['🏆','جام قهرمانی فصل'], ['🥇','مدال طلا'], ['🥈','مدال نقره'], ['🥉','مدال برنز'] ];
+  var h = '<div class="hd"><span class="ic">'+PC_MEDALS.trophyHtml(1,'',24)+'</span><h3>' + esc(L('landing.records','رکوردداران')) + ' فصل ۱۴۰۵</h3><span class="tg">تالار افتخارات</span></div>';
+  var cups = [ [PC_MEDALS.trophyHtml(1,'',22),'جام قهرمانی فصل'], [PC_MEDALS.html(1),'مدال طلا'], [PC_MEDALS.html(2),'مدال نقره'], [PC_MEDALS.html(3),'مدال برنز'] ];
   h += '<div class="l3d-tro">' + cups.map(function(c,i){
     return '<div class="cup" data-c="' + i + '"><div class="em">' + c[0] + '</div><div class="cn">' + c[1] + '</div></div>';
   }).join('') + '</div>';
@@ -807,14 +807,14 @@ function panelRecords(){
   var top3 = A.LB.slice(0, 3);
   var pod = '<div class="podium">';
   top3.forEach(function(r){
-    pod += '<div class="st"><div class="rk">' + (r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : '🥉') + '</div><div class="nm2">' + esc(r.name) + '</div><div class="pv2">' + D.fa(r.pts) + ' امتیاز</div></div>';
+    pod += '<div class="st"><div class="rk">' + (PC_MEDALS.html(r.rank)) + '</div><div class="nm2">' + esc(r.name) + '</div><div class="pv2">' + D.fa(r.pts) + ' امتیاز</div></div>';
   });
   pod += '</div>';
   h += '<div class="sub">سکؤ برتر فصل:</div>' + pod;
   var best = A.LB.slice().sort(function(x,y){ return (x.best_total||999) - (y.best_total||999); })[0];
   var mostWin = A.LB.slice().sort(function(x,y){ return y.win - x.win; })[0];
-  h += '<div class="row hl"><span>🏆 جام قهرمانی فصل</span><b>' + esc(A.LB[0].name) + ' — ' + D.fa(A.LB[0].pts) + ' امتیاز</b></div>';
-  h += '<div class="row"><span>🥇 بیشترین برد</span><b>' + esc(mostWin.name) + ' — ' + D.fa(mostWin.win) + ' برد</b></div>';
+  h += '<div class="row hl"><span>'+PC_MEDALS.trophyHtml(1,'',20)+' جام قهرمانی فصل</span><b>' + esc(A.LB[0].name) + ' — ' + D.fa(A.LB[0].pts) + ' امتیاز</b></div>';
+  h += '<div class="row"><span>'+PC_MEDALS.html(1,'disc')+' بیشترین برد</span><b>' + esc(mostWin.name) + ' — ' + D.fa(mostWin.win) + ' برد</b></div>';
   h += '<div class="row"><span>⛳ بهترین دور (کمترین ضربه)</span><b>' + esc(best.name) + ' — ' + (best.best_total ? D.fa(best.best_total) + ' ضربه' : '—') + '</b></div>';
   if (trophySel >= 0 && cups[trophySel]){
     h += '<div class="golfrule" style="text-align:center;font-size:15px">' + cups[trophySel][0] + ' ' + cups[trophySel][1] + ' — در پایان فصل به نفرات برتر اهدا می‌شود.</div>';

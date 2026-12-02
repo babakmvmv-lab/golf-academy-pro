@@ -326,7 +326,40 @@ img.anim{transition:transform .5s}
 }
 .podium .base.h2{background:linear-gradient(180deg, rgba(192,192,192,.24), rgba(11,15,20,.5));border-color:rgba(192,192,192,.4)}
 .podium .base.h3{background:linear-gradient(180deg, rgba(205,127,50,.22), rgba(11,15,20,.5));border-color:rgba(205,127,50,.4)}
+/* ═══ MEDALS_V1 — جام و مدال سه‌بعدی پات‌کلاب ═══════════════════════════════
+   جایگزین ایموجی‌های 🥇🥈🥉 و 🏆 در همهٔ سکوها و سربرگ‌ها.
+   تصاویر WebP با پس‌زمینهٔ شفاف‌اند (assets/medal_*.webp و trophy_*.webp)
+   و build آن‌ها را به data-URI تبدیل می‌کند تا آفلاین هم کار کنند. */
 .podium .medal{font-size:26px;animation:float 4s ease-in-out infinite}
+.pc-medal{display:inline-block;width:1.42em;height:1.42em;vertical-align:-.38em;
+  background-size:contain;background-repeat:no-repeat;background-position:center;
+  filter:drop-shadow(0 2px 4px rgba(0,0,0,.45));}
+/* در جاهایی که فقط «دیسک» مدال لازم است (کنار عدد/برچسب)، روبانِ V حذف می‌شود */
+.pc-medal.disc{
+  -webkit-mask-image:url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='8.6' r='0.1' fill='%23fff'/%3E%3Ccircle cx='12' cy='14.6' r='7.3' fill='%23fff'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='8.6' r='0.1' fill='%23fff'/%3E%3Ccircle cx='12' cy='14.6' r='7.3' fill='%23fff'/%3E%3C/svg%3E");
+  -webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+  -webkit-mask-position:center;mask-position:center;
+}
+.pc-medal.gold  {background-image:url(../assets/medal_gold.webp)}
+.pc-medal.silver{background-image:url(../assets/medal_silver.webp)}
+.pc-medal.bronze{background-image:url(../assets/medal_bronze.webp)}
+/* اندازه‌های نام‌دار برای جاهای بزرگ‌تر — اندازهٔ px تا در فلکس‌ها هم درست بماند */
+.pc-medal.lg{width:26px;height:26px;vertical-align:middle}
+.pc-medal.xl{width:40px;height:40px;vertical-align:middle}
+.pc-medal.sm{width:16px;height:16px;vertical-align:-3px}
+.podium .step .medal{font-size:0;line-height:0;width:44px;height:44px;margin:0 auto 2px;
+  background-size:contain;background-repeat:no-repeat;background-position:center;
+  filter:drop-shadow(0 4px 10px rgba(0,0,0,.5));animation:float 4s ease-in-out infinite}
+.podium .step:nth-child(1) .medal{background-image:url(../assets/medal_gold.webp)}
+.podium .step:nth-child(2) .medal{background-image:url(../assets/medal_silver.webp)}
+.podium .step:nth-child(3) .medal{background-image:url(../assets/medal_bronze.webp)}
+/* جام‌ها */
+.pc-trophy{display:inline-block;background-size:contain;background-repeat:no-repeat;
+  background-position:center bottom;filter:drop-shadow(0 6px 16px rgba(0,0,0,.5))}
+.pc-trophy.gold{background-image:url(../assets/trophy_gold.webp)}
+.pc-trophy.silver{background-image:url(../assets/trophy_silver.webp)}
+.pc-trophy.bronze{background-image:url(../assets/trophy_bronze.webp)}
 .podium .pname{font-size:13px;font-weight:800}
 .podium .ppts{font-size:11px;color:var(--gold-l)}
 

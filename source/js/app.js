@@ -838,14 +838,14 @@
     <div data-acc="cmd.stats" class="grid cols-4" id="cmd-stats"></div>
     <div class="grid cols-3" style="margin-top:18px">
       <div data-acc="cmd.podium" class="glass tilt" style="grid-column:span 2">
-        <div class="card-head"><span class="ic">🏆</span><h3>سکوی قهرمانی فصل</h3><span class="tag">FedEx Style</span><span id="pub-state" style="font-size:10.5px;font-weight:700;margin-right:8px">⚪ در انتظار</span>${storyBtn('st-podium')}</div>
+        <div class="card-head"><span class="ic" style="display:inline-flex;align-items:center;justify-content:center">${PC_MEDALS.trophyHtml(1, "", 26)}</span><h3>سکوی قهرمانی فصل</h3><span class="tag">FedEx Style</span><span id="pub-state" style="font-size:10.5px;font-weight:700;margin-right:8px">⚪ در انتظار</span>${storyBtn('st-podium')}</div>
         <div class="podium">
           ${[1,0,2].map(k => {
             const r = top[k];
             if (!r) return '';
             const hs = [1,0,2].indexOf(k) === 1 ? 100 : [1,0,2].indexOf(k) === 0 ? 62 : 40;
             return `<div class="step">
-              <div class="medal">${['🥇','🥈','🥉'][k]}</div>
+              <div class="medal">${PC_MEDALS.html(k + 1)}</div>
               <img src="${avatar(r.pid)}" class="avatar" style="border-color:${r.colorHex}" alt="">
               <div class="base ${k===1?'h2':k===2?'h3':''}" style="height:${hs+46}px">
                 <div class="pname">${esc(r.name)}</div>
@@ -918,8 +918,8 @@
     const statsEl = $('#cmd-stats');
     const cards = [
       { ic:'🏌️', lbl:'بازیکنان فعال', val: A.LB.length, sub:'عضو آکادمی', col:'var(--gold-l)', fmt:'fa' },
-      { ic:'🏆', lbl:'مجموع امتیاز فصل', val: A.TOT_PTS, sub:'ماهها: ' + A.MONTHLY_TOT.join('، '), col:'var(--green-l)', fmt:'fa' },
-      { ic:'🥇', lbl:'مسابقات برگزار', val: A.TOTAL_MATCHES, sub:'کل مسابقات ثبت‌شده', col:'var(--blue)', fmt:'fa' },
+      { ic:PC_MEDALS.trophyHtml(1,'',26), lbl:'مجموع امتیاز فصل', val: A.TOT_PTS, sub:'ماهها: ' + A.MONTHLY_TOT.join('، '), col:'var(--green-l)', fmt:'fa' },
+      { ic:PC_MEDALS.html(1), lbl:'مسابقات برگزار', val: A.TOTAL_MATCHES, sub:'کل مسابقات ثبت‌شده', col:'var(--blue)', fmt:'fa' },
       { ic:'🎯', lbl:'جلسات تمرین', val: A.PRACTICE_DAYS, sub:'روز تمرین گروهی', col:'var(--purple)', fmt:'fa' },
       { ic:'📚', lbl:'دورههای آموزشی', val: A.COURSE_COUNT, sub:'کل دوره‌های ثبت‌شده', col:'var(--orange)', fmt:'fa' },
       { ic:'💎', lbl:'بازیکنان Gold Elite', val: g, sub:'مجموع اعضا — بالای ' + D.fa(D.GOLD_ELITE) + ' امتیاز', col:'var(--gold)', fmt:'fa' },
@@ -1005,7 +1005,16 @@ const sp = $('#st-podium');
           };
 
           /* ── عنوان ── */
-          gradText('🏆 سکوی قهرمانی فصل', W / 2, 452, '800', 42, C.TXT_TOP, C.TXT_BOT, 'center', .55, 15);
+          /* MEDALS_V1 — جام واقعی بالای عنوان، جای ایموجی */
+          gradText('سکوی قهرمانی فصل', W / 2, 452, '800', 42, C.TXT_TOP, C.TXT_BOT, 'center', .55, 15);
+          /* MEDALS_V1 — جام واقعی هم‌ردیف عنوان (سمت راست، مثل ایموجی قبلی که ابتدای متن بود).
+             جای ثابت بالای عنوان با لوگو/زیرنویس انگلیسی تصادم داشت؛ پس با عرض متن محاسبه می‌شود. */
+          try {
+            F('800', 42);
+            const tw = c.measureText('سکوی قهرمانی فصل').width || 420;
+            const gx = W / 2 + tw / 2 + 40;
+            if (gx < W - 70) PC_MEDALS.paintTrophy(c, 1, gx, 436, 62, { shadow: true });
+          } catch (e) {}
           goldRule(292, 788, 484, 2);
           gradText('FedEx Style  •  ' + D.fa(D.seasonYear), W / 2, 528, '500', 25, '#f4da82', '#c4a040', 'center', .40, 9);
 
@@ -1016,16 +1025,22 @@ const sp = $('#st-podium');
             const AP = (window.APP && APP.state) ? (APP.state().A || {}) : {};
             const held = AP.MATCHES_HELD || 0;
             const act  = (AP.LB && AP.LB.length) || top3.filter(Boolean).length;
+            /* MEDALS_V1 — روی canvas رشتهٔ HTML معنا ندارد؛ جام را با تصویر می‌کشیم */
             const itemsF = [
-              ['🏌️', 'مسابقهٔ فصل', D.faNum(held, 0)],
-              ['👥', 'بازیکن فعال', D.faNum(act, 0)],
-              ['🏆', 'سکوی برتر', D.fa(top3.filter(Boolean).length)]
+              ['🏌️', 'مسابقهٔ فصل', D.faNum(held, 0), false],
+              ['👥', 'بازیکن فعال', D.faNum(act, 0), false],
+              ['',     'سکوی برتر',  D.fa(top3.filter(Boolean).length), true]
             ];
             itemsF.forEach((it, k) => {
               const cxk = SX0 + (SX1 - SX0) * (0.17 + k * 0.33);
-              /* ایموجی باید با فونت رنگی (اندازهٔ بزرگ‌تر) کشیده شود تا تیره نشود */
-              try { F('400', 34); c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(it[0], cxk, SY0 + 46); }
-              catch (e) { txt(it[0], cxk, SY0 + 44, '400', 30, '#f0e8d6'); }
+              let drewImg = false;
+              if (it[3]){
+                try { drewImg = PC_MEDALS.paintTrophy(c, 1, cxk, SY0 + 52, 46, { shadow:false }) !== false; } catch (e) { drewImg = false; }
+              }
+              if (!drewImg){
+                try { F('400', 34); c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(it[0], cxk, SY0 + 46); }
+                catch (e) { txt(it[0], cxk, SY0 + 44, '400', 30, '#f0e8d6'); }
+              }
               gradText(it[2], cxk, SY0 + 84, '900', 32, C.TXT_TOP, C.TXT_BOT, 'center', .35, 8);
               txt(it[1], cxk, SY0 + 108, '500', 18, '#b9a97f', 'center');
             });
@@ -1041,7 +1056,7 @@ const sp = $('#st-podium');
             ['#ffe38a', '#d4af37', '#8c6e1d'],                  /* طلا  (وسط = رتبهٔ ۱) */
             ['#f4f7fb', '#b8c2cc', '#7d8792']                   /* نقره (راست = رتبهٔ ۲) */
           ];
-          const medalIcon = ['🥉', '🥇', '🥈'];
+          const medalIcon = [3, 1, 2];   /* MEDALS_V1 — رتبه؛ paint خودش تصویر را می‌کشد */
 
           return Promise.all(visual.map((r, i) => new Promise(res => {
             if (!r){ res(null); return; }
@@ -1114,25 +1129,11 @@ const sp = $('#st-podium');
               }
               c.beginPath(); c.arc(cx, ay, ar + 5, 0, 7); c.strokeStyle = ring; c.lineWidth = 5; c.stroke();
 
-              /* مدال شناور بالای آواتار */
-              const my = ay - ar - 40;
-              try {
-                c.save();
-                c.shadowColor = mc[1]; c.shadowBlur = 20;
-                c.fillStyle = r.rank === 1 ? '#c9a227' : r.rank === 2 ? '#8a949e' : '#a45c28';
-                c.beginPath(); c.moveTo(cx - 8, my + 6); c.lineTo(cx - 26, my - 34); c.lineTo(cx - 2, my - 6); c.closePath(); c.fill();
-                c.beginPath(); c.moveTo(cx + 8, my + 6); c.lineTo(cx + 26, my - 34); c.lineTo(cx + 2, my - 6); c.closePath(); c.fill();
-                c.shadowBlur = 22;
-                const mg = c.createRadialGradient(cx - 8, my - 10, 3, cx, my, 32);
-                mg.addColorStop(0, '#fff6d8'); mg.addColorStop(.22, mc[0]); mg.addColorStop(.62, mc[1]); mg.addColorStop(1, mc[2]);
-                c.fillStyle = mg;
-                c.beginPath(); c.arc(cx, my, 30, 0, 7); c.fill();
-                c.shadowBlur = 0;
-                c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,.55)'; c.stroke();
-                c.beginPath(); c.arc(cx, my, 22, 0, 7); c.strokeStyle = mc[2]; c.lineWidth = 2.2; c.stroke();
-                c.restore();
-              } catch (e) { try { c.restore(); } catch (e2) {} }
-              gradText(medalIcon[i], cx, my + 12, '900', 30, r.rank === 2 ? '#2a3644' : '#2a1408', r.rank === 2 ? '#1b2430' : '#1a0d05', 'center', 0, 0);
+              /* MEDALS_V1 — مدال سه‌بعدی واقعی (assets/medal_*.webp) جای دایرهٔ رسم‌شده.
+                 اگر تصویر آماده نباشد، paint خودش ایموجی را می‌کشد. */
+              const my = ay - ar - 44;
+              try { PC_MEDALS.paint(c, r.rank, cx, my, 84, { shadow: true }); }
+              catch (e) { gradText(medalIcon[i], cx, my + 12, '900', 30, C.TXT_TOP, C.TXT_BOT, 'center', 0, 0); }
 
               /* ═══ کارت پرشده — چیدمان نسبی به ارتفاع پله ═══
                  قبلاً yهای ثابت بودند: در پلهٔ کوتاه آمار روی پیل می‌افتاد و در
@@ -1724,7 +1725,7 @@ const sp = $('#st-podium');
       <span class="lbl">🔍 جستجوی بازیکن:</span>
       <input class="input" id="race-q" placeholder="نام بازیکن…" style="min-width:220px">
       <div style="flex:1"></div>
-      <span class="chip gold">🥇 قهرمانی (۱–۳) — ${D.fa(gold)}</span>
+      <span class="chip gold">${PC_MEDALS.html(1)} قهرمانی (۱–۳) — ${D.fa(gold)}</span>
       <span class="chip blue">🎯 پلیآف (۴–۸) — ${D.fa(play)}</span>
       <span class="chip dim">🌱 توسعه (۹+) — ${D.fa(dev)}</span>
     </div>
@@ -2101,8 +2102,8 @@ const sp = $('#st-podium');
       Object.keys(_w).forEach(tid => { if (_w[tid] && _w[tid][String(p.pid)]) myWd++; });
     } catch(e){}
     const stats = [
-      ['🏆','امتیاز', p.pts, 'col:var(--gold-l)'], ['👑','برد', p.win, 'col:var(--gold)'],
-      ['🥈','سکو', p.top3, 'col:var(--silver,var(--muted))'], ['⛳','مسابقات', p.matches, 'col:var(--blue)'],
+      [PC_MEDALS.html(1),'امتیاز', p.pts, 'col:var(--gold-l)'], ['👑','برد', p.win, 'col:var(--gold)'],
+      [PC_MEDALS.html(2),'سکو', p.top3, 'col:var(--silver,var(--muted))'], ['⛳','مسابقات', p.matches, 'col:var(--blue)'],
       ['🎯','تمرین', p.prac + spClosedN, 'col:var(--purple)'], ['📚','آموزش', p.course, 'col:var(--orange)'],
     ];
     if (myWd) stats.push(['✋','انصراف', myWd, 'col:#ffb0b0']);
@@ -2859,7 +2860,7 @@ const sp = $('#st-podium');
     </div>`;
     const st = [
       ['👥','شرکتکنندگان', cards.length, 'var(--purple)'], ['👑','قهرمان', winner ? esc(A.LB.find(r=>r.pid===winner.pid)?.name || D.nameOf(winner.pid)) : '—', 'var(--gold)'],
-      ['🏆','اسکور قهرمان', winner ? D.fa(winner.total) + ' ضربه' : '—', 'var(--gold-l)'], ['⛳','پار', D.fa(cards[0] ? cards[0].par : (D.tourParTotal ? D.tourParTotal(t) : '')), 'var(--teal)'],
+      [PC_MEDALS.trophyHtml(1,'',20),'اسکور قهرمان', winner ? D.fa(winner.total) + ' ضربه' : '—', 'var(--gold-l)'], ['⛳','پار', D.fa(cards[0] ? cards[0].par : (D.tourParTotal ? D.tourParTotal(t) : '')), 'var(--teal)'],
       ['🐦','کل پرندهها', totalBird, 'var(--green-l)'], ['🌋','سختترین حفره', hardest ? 'ح' + D.fa(hardest.h) : '—', 'var(--red)'],
       ['📉','میانگین vs پار', cards.length ? (avgVspar>0?'+':'') + D.fa(avgVspar.toFixed(2)) : '—', 'var(--blue)'], ['🏌️','میدان', D.isMultiDay && D.isMultiDay(t) ? D.fa(D.tourPlayCount(t)) + ' روز / ' + D.fa(t[4]) + ' حفره' : D.fa(t[4]) + ' حفره', 'var(--orange)'],
     ];
@@ -3148,14 +3149,14 @@ const sp = $('#st-podium');
       ['⭐','قهرمان ماه', A.champM ? (() => { const e = Object.entries(A.MONTH_PTS[A.champM]||{}).sort((a,b)=>b[1]-a[1])[0]; return e ? D.nameOf(+e[0]) : '—'; })() : '—', A.champM ? A.champM : '—', 'var(--green-l)'],
       ['🌸','فاز بهار', A.PHASE_CHAMP['بهار'].name, D.faNum(A.PHASE_CHAMP['بهار'].pts,0) + ' امتیاز', 'var(--blue)'],
       ['☀️','فاز تابستان', A.PHASE_CHAMP['تابستان'].name, D.faNum(A.PHASE_CHAMP['تابستان'].pts,0) + ' امتیاز', 'var(--orange)'],
-      ['🥇','بیشترین برد', mostWin.name, D.fa(mostWin.win) + ' عنوان', 'var(--purple)'],
+      [PC_MEDALS.html(1),'بیشترین برد', mostWin.name, D.fa(mostWin.win) + ' عنوان', 'var(--purple)'],
       ['🎯','بیشترین تمرین', bestPrac.name, D.fa(bestPrac.prac) + ' جلسه', 'var(--teal)'],
       ['📚','بیشترین آموزش', bestCourse.name, D.fa(bestCourse.course) + ' دوره', 'var(--gold-l)'],
       ['🔒','منطقه واجد شرایط', 'رتبههای ۱ تا ۳', 'جام بزرگ فصل', 'var(--red)'],
     ];
     v.innerHTML = `
     <div style="display:flex;align-items:center;gap:18px;margin-bottom:18px">
-      <img src="assets/trophy_3d.webp" class="floaty glow-img" style="width:110px;height:110px;border-radius:16px;object-fit:cover" alt="">
+      <img src="assets/trophy_gold.webp" class="floaty glow-img" style="width:110px;height:136px;object-fit:contain;filter:drop-shadow(0 10px 24px rgba(0,0,0,.5))" alt="">
       <div>
         <h2 class="gold-text" style="font-size:24px;font-weight:900">تالار افتخارات ${D.fa(D.seasonYear)}</h2>
         <div style="color:var(--muted);font-size:12.5px;margin-top:4px">${esc(L('nav.records','رکوردها'))} و قهرمانان فصل — Hall of Fame</div>
@@ -3176,14 +3177,14 @@ const sp = $('#st-podium');
         </tr>`).join('')}</tbody></table></div>
       </div>
       <div data-acc="records.podium" class="glass">
-        <div class="card-head"><span class="ic">🏆</span><h3>سکوی فصل</h3><span class="tag">Champions</span></div>
+        <div class="card-head"><span class="ic" style="display:inline-flex;align-items:center;justify-content:center">${PC_MEDALS.trophyHtml(1, "", 26)}</span><h3>سکوی فصل</h3><span class="tag">Champions</span></div>
         <div class="podium" style="transform:scale(.85);transform-origin:top center;padding:8px 0 0">
           ${(() => { const RLB = raceLB().LB; return [1,0,2].map(k => {
             const r = RLB[k];
             if (!r) return '';
             const hs = k===0?70:46;
             return `<div class="step">
-              <div class="medal">${['🥇','🥈','🥉'][k]}</div>
+              <div class="medal">${PC_MEDALS.html(k + 1)}</div>
               <img src="${avatar(r.pid)}" class="avatar" style="border-color:${r.colorHex}">
               <div class="base ${k===1?'h2':k===2?'h3':''}" style="height:${hs}px">
                 <div class="pname">${esc(r.name)}</div><div class="ppts">${D.faNum(r.pts,0)}</div>
@@ -3191,7 +3192,7 @@ const sp = $('#st-podium');
             </div>`;
           }).join(''); })()}
         </div>
-        <div style="text-align:center;font-size:11.5px;color:var(--dim);margin-top:6px">🥇🥈🥉 — مدالهای فصل</div>
+        <div style="text-align:center;font-size:11.5px;color:var(--dim);margin-top:6px">${PC_MEDALS.html(1)}${PC_MEDALS.html(2)}${PC_MEDALS.html(3)} — مدال‌های فصل</div>
       </div>
     </div>`;
     $('#rec-champs').innerHTML = champs.map(([ic,lbl,val,sub,col]) => `
@@ -4073,7 +4074,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
     </div>
     <div class="grid cols-2">
       <div data-acc="battle.score" class="glass">
-        <div class="card-head"><span class="ic">🏆</span><h3>امتیاز تیمها</h3><span class="tag">Team Race</span></div>
+        <div class="card-head"><span class="ic" style="display:inline-flex;align-items:center;justify-content:center">${PC_MEDALS.trophyHtml(1, "", 26)}</span><h3>امتیاز تیمها</h3><span class="tag">Team Race</span></div>
         <div class="chart-box"><canvas id="bt-chart"></canvas></div>
       </div>
       <div data-acc="battle.duels" class="glass">
@@ -4572,7 +4573,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
         </div>`).join('') : `<div style="color:var(--muted);font-size:12.5px;padding:8px">هنوز درخواستی نداده‌اید.</div>`}
     </div>
     <div data-acc="memberzone.earn.auto" class="glass">
-      <div class="card-head"><span class="ic">🏆</span><h3>سکه‌های خودکار مسابقات</h3><span class="tag" id="mz-auto-tag">${D.fa(c.auto || 0)} 🪙 از ${D.fa(auto.length)} قهرمانی</span></div>
+      <div class="card-head"><span class="ic" style="display:inline-flex;align-items:center;justify-content:center">${PC_MEDALS.trophyHtml(1, "", 26)}</span><h3>سکه‌های خودکار مسابقات</h3><span class="tag" id="mz-auto-tag">${D.fa(c.auto || 0)} 🪙 از ${D.fa(auto.length)} قهرمانی</span></div>
       <div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:2">
         قهرمانی در مسابقات به‌صورت خودکار و بدون نیاز به تأیید، برای شما سکه می‌سازد:<br>
         🥇 قهرمان مسابقهٔ سطح ۱ = <b class="gold-text">۲۰ سکه</b> &nbsp;•&nbsp; سطح ۲ = <b class="gold-text">۱۵ سکه</b> &nbsp;•&nbsp; سطح ۳ = <b class="gold-text">۱۰ سکه</b>
@@ -4852,7 +4853,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
     const v = $('#view');
     v.innerHTML = `
     <div class="glass gold-border" style="margin-bottom:18px">
-      <div class="card-head"><span class="ic">🏆</span><h3>طراح مسابقه — ثبت مسابقه جدید</h3><span class="tag">زمین + حفره + سطح</span></div>
+      <div class="card-head"><span class="ic" style="display:inline-flex;align-items:center;justify-content:center">${PC_MEDALS.trophyHtml(1, "", 26)}</span><h3>طراح مسابقه — ثبت مسابقه جدید</h3><span class="tag">زمین + حفره + سطح</span></div>
       <div class="grid cols-6">
         <div style="grid-column:span 2"><label style="font-size:11px;color:var(--muted)">نام مسابقه</label><input class="input" id="at-name" style="width:100%;margin-top:5px" placeholder="جام جدید"></div>
         <div><label style="font-size:11px;color:var(--muted)">سطح</label><select class="sel" id="at-lvl" style="width:100%;margin-top:5px"><option value="1">سطح ۱</option><option value="2" selected>سطح ۲</option><option value="3">سطح ۳</option><option value="4">⛳ مینی گلف</option></select></div>
@@ -5350,7 +5351,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
     users: { list: loadUsers, save: saveUsers, seed: seedUsers, rec: userRec, isMain, isAdmin, label: userLabelFor },
     paClubMerged, paClubCardHtml, paSvgDonut, paData,
     /* قلاب تست: اجازهٔ اجرای صفحه‌ها بدون پوستهٔ ورود (فقط برای e2e/jsdom) */
-    _test: { pageMatch, pagePlayer, enterApp, go, setMatchSel: (id) => { matchSel = +id; }, seasonCalendarEvents, pageCal,
+    _test: { pageMatch, pagePlayer, pageCmd, enterApp, go, setMatchSel: (id) => { matchSel = +id; }, seasonCalendarEvents, pageCal,
              /* STORY_TEST_HOOK — اجرای مستقیم موتور استوری برای تست زنده */
              igStory },
   };

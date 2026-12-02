@@ -412,7 +412,7 @@
       var p = playerByPid(+pid);
       sections.push({
         h: '🏌️ ' + esc(p ? p.name : 'بازیکن ' + fa(pid)) + ' — ' + fa(o.n) + ' ضربه',
-        sub: o.best ? '🏆 بهترین: ' + fa(o.best.yds) + ' یارد با ' + esc(o.best.club) : '',
+        sub: o.best ? PC_MEDALS.html(1,'disc') + ' بهترین: ' + fa(o.best.yds) + ' یارد با ' + esc(o.best.club) : '',
         table: {
           head: ['کلاب', 'تعداد', 'میانگین یارد', 'بیشینهٔ فاصله', '٪ صاف'],
           rows: Object.keys(o.clubs).sort(function (a, b) { return o.clubs[b].n - o.clubs[a].n; }).map(function (c) {
@@ -575,7 +575,7 @@
         + '<div class="spk-pcard-kpi"><span>' + fa(o.n) + ' ضربه</span><span class="' + (stP >= 60 ? 'ok' : 'wr') + '">' + fa(stP) + '٪ صاف</span></div>'
         + '<button type="button" class="spk-del spk-del-player" data-pid="' + pid + '" title="حذف همهٔ ضربه‌های ' + esc(p ? p.name : ('بازیکن ' + fa(pid))) + ' در این جلسه" aria-label="حذف بازیکن از جلسه">🗑 <span style="font-size:10px">حذف بازیکن</span></button>'
         + '</div></div>'
-        + (o.best ? '<div class="spk-best">🏆 بهترین ضربه: <b>' + fa(o.best.yds) + ' یارد</b> با ' + esc(o.best.club) + '</div>' : '')
+        + (o.best ? '<div class="spk-best">' + PC_MEDALS.html(1,'disc') + ' بهترین ضربه: <b>' + fa(o.best.yds) + ' یارد</b> با ' + esc(o.best.club) + '</div>' : '')
         + '<table class="spk-tbl"><thead><tr><th>کلاب</th><th>تعداد</th><th>میانگین یارد</th><th>بیشینه</th><th>٪ صاف</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>'
         + '</div>';
     });

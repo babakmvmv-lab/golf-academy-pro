@@ -257,7 +257,12 @@
  /* نقاشی سکو — دقیقاً چیدمان پنل: چپ ۳، وسط ۱، راست ۲ */
  function podiumStory(btn,d,top){
   igStory(btn,'استوری-سکوی-قهرمانی.png',({W,H,GOLD,GL,FG,MUT,rrect,txt,c})=>{
-   txt('🏆 سکوی قهرمانی فصل',W/2,440,'700',30,MUT);
+   txt('سکوی قهرمانی فصل',W/2,440,'700',30,MUT);
+   /* MEDALS_V1 — جام واقعی جای ایموجی، کنار همان عنوان */
+   try{
+     const tw=(c.measureText('سکوی قهرمانی فصل').width)||240;
+     PC_MEDALS.paintTrophy(c,1,W/2+tw/2+30,428,56,{shadow:true});
+   }catch(e){}
    txt('FedEx Style  •  '+fa(d.seasonYear||1405),W/2,486,'500',22,'rgba(212,175,55,.7)');
    const visual=[top[2],top[0],top[1]];
    const cw=280,gap=36;
@@ -349,7 +354,7 @@
     const first=idx===0;
     const pill=r.rankColor?' style="background:' + esc(r.rankColor) + '22;color:' + esc(r.rankColor) + ';border-color:' + esc(r.rankColor) + '55"':'';
     return '<div class="step'+(first?' first':'')+'">'+
-     '<div class="medal">'+['🥇','🥈','🥉'][idx]+'</div>'+
+     '<div class="medal">'+(window.PC_MEDALS?PC_MEDALS.html(idx+1):['🥇','🥈','🥉'][idx])+'</div>'+
      '<img class="avatar" src="'+esc(r.avatar||'/images/academy-logo.webp')+'" alt="">'+
      '<div class="base" style="height:'+(hs[pos]+58)+'px">'+
      '<div class="pname">'+esc(r.name||'—')+'</div>'+

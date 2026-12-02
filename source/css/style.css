@@ -361,6 +361,16 @@ img.anim{transition:transform .5s}
 .pc-trophy.gold{background-image:url(../assets/trophy_gold.webp)}
 .pc-trophy.silver{background-image:url(../assets/trophy_silver.webp)}
 .pc-trophy.bronze{background-image:url(../assets/trophy_bronze.webp)}
+/* ستارهٔ رقابت فصل — همان زبان طراحی مدال */
+.pc-star{display:inline-block;width:1.42em;height:1.42em;vertical-align:-.38em;
+  background-size:contain;background-repeat:no-repeat;background-position:center;
+  filter:drop-shadow(0 2px 5px rgba(0,0,0,.5));}
+.pc-star.gold{background-image:url(../assets/star_gold.webp)}
+.pc-star.silver{background-image:url(../assets/star_silver.webp)}
+.pc-star.bronze{background-image:url(../assets/star_bronze.webp)}
+.pc-star.sm{width:16px;height:16px;vertical-align:-3px}
+.pc-star.lg{width:26px;height:26px;vertical-align:middle}
+.pc-star.xl{width:40px;height:40px;vertical-align:middle}
 .podium .pname{font-size:13px;font-weight:800}
 .podium .ppts{font-size:11px;color:var(--gold-l)}
 
@@ -842,17 +852,17 @@ svg.si{stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-
 
 /* مدال تلویزیون — بدون ایموجی (ویندوز قدیمی مربع خالی می‌دهد) */
 .tv-medal{
-  display:inline-flex;align-items:center;justify-content:center;
-  width:26px;height:26px;border-radius:50%;font-size:14px;line-height:1;
-  margin:0;vertical-align:middle;box-shadow:0 0 10px rgba(0,0,0,.35);
+  display:inline-block;width:26px;height:26px;
+  background-size:contain;background-repeat:no-repeat;background-position:center;
+  margin:0;vertical-align:middle;filter:drop-shadow(0 2px 5px rgba(0,0,0,.5));
 }
 .tv-rk{font-weight:900;font-size:15px;font-variant-numeric:tabular-nums}
 .tv-tbl td.tv-rank,.tv-tbl th:nth-child(1){width:16%;white-space:nowrap;text-align:center}
 .tv-tbl td.tv-name,.tv-tbl td.tv-name b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .tv-tbl tr{white-space:nowrap}
-.tv-medal.gold{background:linear-gradient(145deg,#ffe38a,#d4af37 55%,#8c6e1d);color:#3a2a05}
-.tv-medal.silver{background:linear-gradient(145deg,#f4f7fb,#b8c2cc 55%,#7d8792);color:#243040}
-.tv-medal.bronze{background:linear-gradient(145deg,#f0c49a,#c67b3a 55%,#8a4e1c);color:#2a1408}
+.tv-medal.gold{background-image:url(../assets/star_gold.webp)}
+.tv-medal.silver{background-image:url(../assets/star_silver.webp)}
+.tv-medal.bronze{background-image:url(../assets/star_bronze.webp)}
 .tv-tbl{width:100%;table-layout:fixed}
 .tv-tbl th,.tv-tbl td{text-align:center;white-space:nowrap;vertical-align:middle}
 .tv-tbl th:nth-child(1),.tv-tbl td:nth-child(1){width:16%}

@@ -85,7 +85,12 @@
   function stars(r){
     const full = Math.floor(r), half = r - full >= .5;
     let h = '';
-    for (let i=0;i<5;i++) h += `<span class="s ${i < full ? 'on' : (i === full && half ? 'half' : '')}">★</span>`;
+    /* STARS_V1 — ستارهٔ برند؛ پُر = طلا، نیمه = طلا با شفافیت، خالی = خاکستری */
+    for (let i=0;i<5;i++){
+      const cls = i < full ? 'on' : (i === full && half ? 'half' : '');
+      h += `<span class="s ${cls}" style="background-image:url(${PC_MEDALS.STAR_SRC[cls ? 'gold' : 'silver']})"
+              role="img" aria-label="ستاره"></span>`;
+    }
     return `<span class="as-rate">${h}<b>${fa(r.toFixed(1))}</b></span>`;
   }
   function brandChip(b){

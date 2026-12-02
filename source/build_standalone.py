@@ -35,6 +35,7 @@ SIZES = {
     # MEDALS_V1 — جام و مدال سه‌بعدی (پس‌زمینهٔ شفاف)
     'trophy_gold.webp':   (512, 88), 'trophy_silver.webp': (512, 88), 'trophy_bronze.webp': (512, 88),
     'medal_gold.webp':    (256, 90), 'medal_silver.webp':  (256, 90), 'medal_bronze.webp':  (256, 90),
+    'star_gold.webp':     (256, 90), 'star_silver.webp':   (256, 90), 'star_bronze.webp':   (256, 90),
 }
 
 def img_uri(name):

@@ -31,6 +31,13 @@
     silver: 'assets/trophy_silver.webp',
     bronze: 'assets/trophy_bronze.webp'
   };
+  /* STARS_V1 — ستارهٔ رقابت فصل؛ همان زبان طراحی مدال (قاب برجسته، برگ زیتون،
+     گلف‌باز، پلاک PUTTCLUB) با فلز طلا/نقره/برنز. */
+  var STAR_SRC = {
+    gold:   'assets/star_gold.webp',
+    silver: 'assets/star_silver.webp',
+    bronze: 'assets/star_bronze.webp'
+  };
 
   function rankKey(rank) {
     var n = +rank;
@@ -66,6 +73,7 @@
     var list = [];
     Object.keys(SRC).forEach(function (k) { list.push(img(SRC[k])); });
     Object.keys(TROPHY_SRC).forEach(function (k) { list.push(img(TROPHY_SRC[k])); });
+    Object.keys(STAR_SRC).forEach(function (k) { list.push(img(STAR_SRC[k])); });
     return Promise.all(list.map(function (im) {
       if (ready(im)) return Promise.resolve(im);
       return new Promise(function (res) {
@@ -86,6 +94,13 @@
     var k = rankKey(rank);
     var st = size ? ' style="width:' + size + 'px;height:' + Math.round(size * 1.24) + 'px"' : '';
     return '<span class="pc-trophy ' + k + (cls ? ' ' + cls : '') + '" role="img" aria-label="جام ' +
+           (k === 'gold' ? 'طلا' : k === 'silver' ? 'نقره' : 'برنز') + '"' + st + '></span>';
+  }
+
+  function starHtml(rank, cls, size) {
+    var k = rankKey(rank);
+    var st = size ? ' style="width:' + size + 'px;height:' + size + 'px"' : '';
+    return '<span class="pc-star ' + k + (cls ? ' ' + cls : '') + '" role="img" aria-label="ستارهٔ ' +
            (k === 'gold' ? 'طلا' : k === 'silver' ? 'نقره' : 'برنز') + '"' + st + '></span>';
   }
 
@@ -179,8 +194,43 @@
       'background-position:center bottom;filter:drop-shadow(0 6px 16px rgba(0,0,0,.5))}' +
       '.pc-trophy.gold{background-image:url(' + TROPHY_SRC.gold + ')}' +
       '.pc-trophy.silver{background-image:url(' + TROPHY_SRC.silver + ')}' +
-      '.pc-trophy.bronze{background-image:url(' + TROPHY_SRC.bronze + ')}';
+      '.pc-trophy.bronze{background-image:url(' + TROPHY_SRC.bronze + ')}' +
+      '.pc-star{display:inline-block;background-size:contain;background-repeat:no-repeat;' +
+      'background-position:center;filter:drop-shadow(0 2px 5px rgba(0,0,0,.5))}' +
+      '.pc-star.gold{background-image:url(' + STAR_SRC.gold + ')}' +
+      '.pc-star.silver{background-image:url(' + STAR_SRC.silver + ')}' +
+      '.pc-star.bronze{background-image:url(' + STAR_SRC.bronze + ')}';
     (document.head || document.documentElement).appendChild(st);
+  }
+
+  /**
+   * paintStar(ctx, rank, cx, cy, size, opts)
+   *   star for the season race — `size` is the full width of the star.
+   */
+  function paintStar(ctx, rank, cx, cy, size, opts) {
+    opts = opts || {};
+    var k = rankKey(rank);
+    var im = img(STAR_SRC[k]);
+    if (ready(im)) {
+      ctx.save();
+      if (opts.shadow !== false) {
+        try { ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = Math.max(4, size * 0.14); ctx.shadowOffsetY = size * 0.03; }
+        catch (e) {}
+      }
+      try { ctx.drawImage(im, cx - size / 2, cy - size / 2, size, size); } catch (e) {}
+      ctx.restore();
+      return true;
+    }
+    if (opts.emoji !== false) {
+      try {
+        ctx.save();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = '700 ' + Math.round(size * 0.8) + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+        ctx.fillText('★', cx, cy);
+        ctx.restore();
+      } catch (e) {}
+    }
+    return false;
   }
 
   window.PC_MEDALS = Object.freeze({
@@ -188,13 +238,17 @@
     trophyHtml: trophyHtml,
     paint: paint,
     paintTrophy: paintTrophy,
+    starHtml: starHtml,
+    paintStar: paintStar,
     preload: preload,
     sprite: function (rank) { return img(SRC[rankKey(rank)]); },
     trophySprite: function (rank) { return img(TROPHY_SRC[rankKey(rank)]); },
     ensureStyle: ensureStyle,
     key: rankKey,
     SRC: SRC,
-    TROPHY_SRC: TROPHY_SRC
+    TROPHY_SRC: TROPHY_SRC,
+    STAR_SRC: STAR_SRC,
+    starSprite: function (rank) { return img(STAR_SRC[rankKey(rank)]); }
   });
 
   if (typeof document !== 'undefined') {

@@ -252,10 +252,11 @@
     if (ch < 0) return `<span class="chip red">▼ ${D.fa(Math.abs(ch))}</span>`;
     return `<span class="chip dim">—</span>`;
   }
+  /* STARS_V1 — تصویر ستارهٔ برند جای کاراکتر ★ (قبلاً دایرهٔ گرادیانی با متن) */
   const medal = r => {
-    if (r === 1) return '<span class="tv-medal gold" title="طلا">★</span>';
-    if (r === 2) return '<span class="tv-medal silver" title="نقره">★</span>';
-    if (r === 3) return '<span class="tv-medal bronze" title="برنز">★</span>';
+    if (r === 1) return '<span class="tv-medal gold" role="img" aria-label="ستارهٔ طلا" title="طلا"></span>';
+    if (r === 2) return '<span class="tv-medal silver" role="img" aria-label="ستارهٔ نقره" title="نقره"></span>';
+    if (r === 3) return '<span class="tv-medal bronze" role="img" aria-label="ستارهٔ برنز" title="برنز"></span>';
     return '';
   };
   function rankCell(r){
@@ -923,7 +924,7 @@
       { ic:'🎯', lbl:'جلسات تمرین', val: A.PRACTICE_DAYS, sub:'روز تمرین گروهی', col:'var(--purple)', fmt:'fa' },
       { ic:'📚', lbl:'دورههای آموزشی', val: A.COURSE_COUNT, sub:'کل دوره‌های ثبت‌شده', col:'var(--orange)', fmt:'fa' },
       { ic:'💎', lbl:'بازیکنان Gold Elite', val: g, sub:'مجموع اعضا — بالای ' + D.fa(D.GOLD_ELITE) + ' امتیاز', col:'var(--gold)', fmt:'fa' },
-      { ic:'⭐', lbl:'قهرمان ماه', text: A.champM ? `${esc(A.champM)} — ${esc(A.champName)}` : '—', col:'var(--teal)' },
+      { ic:PC_MEDALS.starHtml(1,'lg'), lbl:'قهرمان ماه', text: A.champM ? `${esc(A.champM)} — ${esc(A.champName)}` : '—', col:'var(--teal)' },
       { ic:'🎖️', lbl:'میانگین هندیکپ', val: A.AVG_HCP, sub:'میانگین کل اعضا', col:'var(--red)', fmt:'num1' },
     ];
     if (!MGMT.getSettings().chCmd){ statsEl.innerHTML = `<div class="glass" style="grid-column:span 4;padding:14px;text-align:center;color:var(--muted)">نمودارهای ${esc(L('nav.cmd','فرماندهی'))} غیرفعال شده‌اند — از «${esc(L('nav.settings','تنظیمات نمایش'))}» فعال کنید</div>`; }
@@ -3146,7 +3147,7 @@ const sp = $('#st-podium');
     const mostWin = A.LB.reduce((a,b) => b.win > a.win ? b : a);
     const champs = [
       ['👑','قهرمان فصل', A.LB[0].name, D.faNum(A.LB[0].pts,0) + ' امتیاز', 'var(--gold)'],
-      ['⭐','قهرمان ماه', A.champM ? (() => { const e = Object.entries(A.MONTH_PTS[A.champM]||{}).sort((a,b)=>b[1]-a[1])[0]; return e ? D.nameOf(+e[0]) : '—'; })() : '—', A.champM ? A.champM : '—', 'var(--green-l)'],
+      [PC_MEDALS.starHtml(1),'قهرمان ماه', A.champM ? (() => { const e = Object.entries(A.MONTH_PTS[A.champM]||{}).sort((a,b)=>b[1]-a[1])[0]; return e ? D.nameOf(+e[0]) : '—'; })() : '—', A.champM ? A.champM : '—', 'var(--green-l)'],
       ['🌸','فاز بهار', A.PHASE_CHAMP['بهار'].name, D.faNum(A.PHASE_CHAMP['بهار'].pts,0) + ' امتیاز', 'var(--blue)'],
       ['☀️','فاز تابستان', A.PHASE_CHAMP['تابستان'].name, D.faNum(A.PHASE_CHAMP['تابستان'].pts,0) + ' امتیاز', 'var(--orange)'],
       [PC_MEDALS.html(1),'بیشترین برد', mostWin.name, D.fa(mostWin.win) + ' عنوان', 'var(--purple)'],
@@ -5351,7 +5352,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
     users: { list: loadUsers, save: saveUsers, seed: seedUsers, rec: userRec, isMain, isAdmin, label: userLabelFor },
     paClubMerged, paClubCardHtml, paSvgDonut, paData,
     /* قلاب تست: اجازهٔ اجرای صفحه‌ها بدون پوستهٔ ورود (فقط برای e2e/jsdom) */
-    _test: { pageMatch, pagePlayer, pageCmd, enterApp, go, setMatchSel: (id) => { matchSel = +id; }, seasonCalendarEvents, pageCal,
+    _test: { pageMatch, pagePlayer, pageCmd, pageRace, enterApp, go, setMatchSel: (id) => { matchSel = +id; }, seasonCalendarEvents, pageCal,
              /* STORY_TEST_HOOK — اجرای مستقیم موتور استوری برای تست زنده */
              igStory },
   };

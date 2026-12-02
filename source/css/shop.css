@@ -70,7 +70,9 @@
 .as-brand{display:inline-block;padding:2px 9px;border-radius:9px;font-size:9.5px;font-weight:900;border:1px solid;letter-spacing:.3px}
 .as-nm{margin-top:7px;font-size:12.5px;font-weight:800;color:#EEF3F8;line-height:1.6;min-height:34px}
 .as-rate{display:flex;align-items:center;justify-content:center;gap:1px;font-size:11px;color:#5B6672}
-.as-rate .s.on,.as-rate .s.half{color:#f6e27a}
+.as-rate .s{display:inline-block;width:13px;height:13px;background-size:contain;background-repeat:no-repeat;background-position:center;vertical-align:-2px;opacity:.28;filter:grayscale(1)}
+.as-rate .s.on{opacity:1;filter:none}
+.as-rate .s.half{opacity:.65;filter:none}
 .as-rate b{margin-right:5px;color:#9FB0C0;font-size:10.5px}
 .as-pr{margin:7px 0 9px;display:flex;flex-direction:column;align-items:center;gap:2px}
 .as-price{font-size:14px;font-weight:900;color:#f6e27a}

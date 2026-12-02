@@ -1101,27 +1101,15 @@
     const pending = {};
     function readImg(file, max, quality, cb){
       if (!file) return;
-      if (file.size > 6 * 1024 * 1024){ APP.toast('حجم فایل زیاد است (حداکثر ۶ مگابایت)', 'red'); return; }
-      const rd = new FileReader();
-      rd.onload = () => {
-        const im = new Image();
-        im.onload = () => {
-          const k = Math.min(1, max / Math.max(im.width, im.height, 1));
-          const cv = document.createElement('canvas');
-          cv.width = Math.max(1, Math.round(im.width * k));
-          cv.height = Math.max(1, Math.round(im.height * k));
-          const ctx = cv.getContext('2d');
-          ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(im, 0, 0, cv.width, cv.height);
-          const webp = cv.toDataURL('image/webp', quality || 0.9);
-          if (webp.indexOf('data:image/webp;') !== 0){ APP.toast('این مرورگر خروجی WebP را پشتیبانی نمی‌کند؛ لطفاً مرورگر را به‌روز کنید.', 'red'); return; }
-          cb(webp);
-        };
-        im.onerror = () => APP.toast('تصویر خوانده نشد', 'red');
-        im.src = rd.result;
-      };
-      rd.onerror = () => APP.toast('فایل تصویر خوانده نشد', 'red');
-      rd.readAsDataURL(file);
+      if (file.size > 25 * 1024 * 1024){ APP.toast('حجم فایل زیاد است (حداکثر ۲۵ مگابایت)', 'red'); return; }
+      /* IMG_FIT_V1 — هر قالبی؛ اگر مرورگر WebP نسازد، JPEG. هرگز رد نمی‌شود. */
+      const fit = (window.PC_IMG_FIT && PC_IMG_FIT.fit);
+      if (!fit){ APP.toast('ماژول تبدیل عکس بارگذاری نشده است؛ صفحه را تازه کنید.', 'red'); return; }
+      fit(file, { max: max || 1400, quality: quality || .9, maxBytes: 1500000 }).then(res => {
+        if (!res || !res.url){ APP.toast('تصویر خوانده نشد', 'red'); return; }
+        cb(res.url, res);
+        if (res.note && !/WebP$/.test(res.note)) APP.toast(res.note, 'orange');
+      }, () => APP.toast('فایل تصویر خوانده نشد', 'red'));
     }
     $('#ac-logo').addEventListener('change', e => {
       const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -1732,29 +1720,24 @@
     if (file) file.addEventListener('change', () => {
       const f = file.files && file.files[0];
       if (!f) return;
-      if (f.size > 8*1024*1024){ APP.toast('حجم عکس زیاد است (حداکثر ۸MB)', 'red'); return; }
-      const rd = new FileReader();
-      rd.onload = () => {
-        const im = new Image();
-        im.onload = () => {
-          let url;
-          /* کوچک‌نمایی خودکار به حداکثر ۳۲۰px و نگهداری عکس پروفایل به‌صورت WebP */
-          try {
-            const MAX = 320, k = Math.min(1, MAX / Math.max(im.width || MAX, im.height || MAX));
-            const cv = document.createElement('canvas');
-            cv.width = Math.max(1, Math.round((im.width || MAX) * k));
-            cv.height = Math.max(1, Math.round((im.height || MAX) * k));
-            cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
-            url = cv.toDataURL('image/webp', .86);
-            if (url.indexOf('data:image/webp;') !== 0) throw new Error('webp unsupported');
-          } catch(e){ APP.toast('تبدیل عکس به WebP انجام نشد؛ مرورگر را به‌روز کنید.', 'red'); return; }
-          const img = q('#pf-photo');
+      if (f.size > 25*1024*1024){ APP.toast('حجم عکس زیاد است (حداکثر ۲۵ مگابایت)', 'red'); return; }
+      /* IMG_FIT_V1: هر قالبی پذیرفته می‌شود (jpg/png/heic/webp/gif…).
+         If the browser can make WebP we use it; if not we silently fall back to
+         JPEG. Never rejects a valid photo with «مرورگر را به‌روز کنید». */
+      const fit = (window.PC_IMG_FIT && PC_IMG_FIT.fit);
+      if (!fit){ APP.toast('ماژول تبدیل عکس بارگذاری نشده است؛ صفحه را تازه کنید.', 'red'); return; }
+      fit(f, { max: 320, square: true, quality: .86, maxBytes: 900000 }).then(res => {
+        const url = res && res.url;
+        if (!url){ APP.toast('عکس خوانده نشد؛ فایل دیگری انتخاب کنید.', 'red'); return; }
+        const img = q('#pf-photo');
+        if (img){
           img.src = url; img.classList.remove('empty');
           img.removeAttribute('data-empty'); /* فیکس باگ: بدون این، عکس جدید در ذخیره نادیده گرفته می‌شد */
-        };
-        im.src = rd.result;
-      };
-      rd.readAsDataURL(f);
+        }
+        /* نوع واقعی خروجی را نگه می‌داریم تا هنگام ذخیره هم درست باشد */
+        try { file.setAttribute('data-mime', res.mime || ''); } catch(e){}
+        if (res.note && !/WebP$/.test(res.note)) APP.toast(res.note, 'orange');
+      }, err => APP.toast('عکس خوانده نشد: ' + ((err && err.message) || ''), 'red'));
     });
     // تاریخ‌های شمسی (تولد + عضویت) — iso از data-iso خود عنصر یا data-birth/data-join والد
     const birthEl = q('#pf-birth');
@@ -7231,7 +7214,17 @@
     if (img) img.addEventListener('change', () => {
       const f = img.files && img.files[0];
       if (!f) return;
-      if (f.size > 900*1024){ APP.toast('حجم تصویر نشان زیاد است (حداکثر ۹۰۰KB)', 'red'); return; }
+      if (f.size > 25*1024*1024){ APP.toast('حجم تصویر نشان زیاد است (حداکثر ۲۵ مگابایت)', 'red'); return; }
+      const fit = (window.PC_IMG_FIT && PC_IMG_FIT.fit);
+      if (fit){
+        /* IMG_FIT_V1: هر قالبی؛ زیر سقف حجم (۹۰۰KB) فشرده می‌شود، رد نمی‌شود */
+        fit(f, { max: 512, quality: .9, maxBytes: 700000 }).then(res => {
+          if (!res || !res.url){ APP.toast('تصویر نشان خوانده نشد', 'red'); return; }
+          AV.saveRank(honorLv, { badge: res.url });
+          APP.toast('تصویر نشان ذخیره شد ✓', 'green'); renderMgmtTab();
+        }, () => APP.toast('تصویر نشان خوانده نشد', 'red'));
+        return;
+      }
       const rd = new FileReader();
       rd.onload = () => { AV.saveRank(honorLv, { badge: rd.result }); APP.toast('تصویر نشان ذخیره شد ✓', 'green'); renderMgmtTab(); };
       rd.readAsDataURL(f);

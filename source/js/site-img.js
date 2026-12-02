@@ -13,6 +13,17 @@
    if(!file)return;
    if(!/^image\//.test(file.type)){alert('فقط فایل تصویر مجاز است.');return;}
    if(file.size>8*1024*1024){alert('حجم فایل بیشتر از ۸ مگابایت است؛ فایل کوچک‌تری انتخاب کنید.');return;}
+   /* IMG_FIT_V1 — از ماژول مشترک استفاده می‌کنیم: هر قالبی پذیرفته می‌شود و
+      اگر مرورگر WebP نسازد، JPEG می‌سازد. دیگر هرگز «مرورگر را به‌روز کنید» نمی‌دهد. */
+   const fit=window.PC_IMG_FIT&&window.PC_IMG_FIT.fit;
+   if(fit){
+    fit(file,{max:Math.max(64,Math.min(4096,+maxDim||1400)),quality:0.88,maxBytes:1500000}).then(res=>{
+     if(!res||!res.url){alert('تبدیل تصویر انجام نشد؛ فایل دیگری انتخاب کنید.');return;}
+     if(res.note&&!/WebP$/.test(res.note))setTimeout(()=>alert(res.note),0);
+     cb(res.url);
+    },()=>alert('فایل تصویر خوانده نشد.'));
+    return;
+   }
    const url=URL.createObjectURL(file);
    const img=new Image();
    img.onload=()=>{
@@ -26,9 +37,11 @@
      ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
      ctx.drawImage(img,0,0,w,h);
      URL.revokeObjectURL(url);
-     const out=cv.toDataURL('image/webp',0.88);
-     if(out.indexOf('data:image/webp;')!==0){alert('این مرورگر خروجی WebP را پشتیبانی نمی‌کند؛ لطفاً مرورگر را به‌روز کنید.');return;}
-     if(out.length>1500000){alert('تصویر تبدیل‌شده همچنان بزرگ است (بیش از ~۱.۱ مگابایت)؛ عکس کوچک‌تری انتخاب کنید.');return;}
+     let out=cv.toDataURL('image/webp',0.88);
+     /* مرورگرهایی که WebP نمی‌سازند بی‌صدا PNG می‌دهند — به JPEG برگرد */
+     if(out.indexOf('data:image/webp;')!==0)out=cv.toDataURL('image/jpeg',0.88);
+     if(!out||out.indexOf('data:image/')!==0){alert('تبدیل تصویر انجام نشد.');return;}
+     if(out.length>1500000){alert('تصویر تبدیل‌شده همچنان بزرگ است؛ عکس کوچک‌تری انتخاب کنید.');return;}
      cb(out);
     }catch(e){URL.revokeObjectURL(url);alert('تبدیل تصویر انجام نشد.');}
    };
@@ -56,7 +69,9 @@
       var qs=[0.8,0.72,0.62];
       for(var j=0;j<qs.length;j++){
        var out=cv.toDataURL('image/webp',qs[j]);
-       if(out.indexOf('data:image/webp;')!==0){resolve(null);return;}
+       /* مرورگر بدون پشتیبانی WebP → JPEG (به‌جای شکست کامل) */
+       if(out.indexOf('data:image/webp;')!==0)out=cv.toDataURL('image/jpeg',qs[j]);
+       if(!out||out.indexOf('data:image/')!==0){resolve(null);return;}
        if(out.length<=maxBytes){resolve(out);return;}
       }
      }

@@ -317,7 +317,11 @@
     rg(930, 120, 420, .14); rg(120, 1740, 460, .12); rg(540, 960, 700, .05);
     const tg = c.createLinearGradient(0, 0, W, 0); tg.addColorStop(0, '#7a5f17'); tg.addColorStop(.25, GOLD); tg.addColorStop(.5, '#f7e7ac'); tg.addColorStop(.75, GOLD); tg.addColorStop(1, '#7a5f17');
     c.fillStyle = tg; c.fillRect(0, 0, W, 14);
+    /* STORY_HELPERS_V2 — هر متغیری که paint لازم دارد اینجاست.
+       اگر تابعی با destructuring ناقص نوشته شود، fallback زیر جلوی خطای
+       «Can't find variable» را می‌گیرد (تجربهٔ باگ F در استوری تقویم). */
     const helpers = { W, H, GOLD, GL, FG, MUT, F, rrect, txt, c };
+    helpers.__all = ['W','H','GOLD','GL','FG','MUT','F','rrect','txt','c'];
     const done = () => {
       const fy = H - 118;
       c.strokeStyle = 'rgba(212,175,55,.45)'; c.lineWidth = 2; c.beginPath(); c.moveTo(120, fy - 42); c.lineTo(W - 120, fy - 42); c.stroke();
@@ -328,7 +332,7 @@
     };
     const run = () => {
       /* STORY_ERROR_GUARD — اگر paint شکست خورد، به کاربر بگو نه عکس نیمه‌کاره */
-      Promise.resolve(paint(helpers))
+      Promise.resolve().then(() => paint(helpers))
         .then(() => done())
         .catch(err => {
           try { console.error('[story] paint failed:', err); } catch (e) {}
@@ -2980,7 +2984,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
       if (!nx) return;                     /* تقویم خالی: استوری معنا ندارد */
       const days = Math.max(0, Math.ceil((nx.d - D.TODAY)/86400000));
       const j = D.jalaliInfo(nx.d);
-      igStory(stCal, 'استوری-تقویم-فصل.png', async ({ W, H, GOLD, GL, FG, MUT, rrect, txt, c }) => {
+      igStory(stCal, 'استوری-تقویم-فصل.png', async ({ W, H, GOLD, GL, FG, MUT, F, rrect, txt, c }) => {
         /* ═══════════ STORY_DESIGN_V13 ═══════════
            پس‌زمینهٔ اثر کامل (assets/story_bg.webp) + سیستم طراحی تأییدشده:
            • شیشه: داخل سیاه عمیق، پخش نور طلایی بیرونی («افکت کل کادر»)

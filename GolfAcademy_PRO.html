@@ -22291,9 +22291,14 @@ window.MIS_GOLF.sat={url:"mis_sat.webp?v=4",topo:"mis_topo.webp?v=4",south:31.89
     const F = (w2, px) => { c.font = w2 + ' ' + px + 'px Vazirmatn, Tahoma, sans-serif'; };
     const rrect = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
     const txt = (t2, x, y, w2, px, col, align, maxW) => {
+      t2 = String(t2 == null ? '' : t2);
       let s2 = px; F(w2, s2);
-      if (maxW){ while (s2 > 13 && c.measureText(t2).width > maxW){ s2 -= 2; F(w2, s2); } }
-      c.fillStyle = col; c.textAlign = align || 'center'; c.textBaseline = 'alphabetic'; c.direction = 'rtl'; c.fillText(t2, x, y);
+      if (maxW){
+        try { while (s2 > 13 && c.measureText(t2).width > maxW){ s2 -= 2; F(w2, s2); } } catch (e) {}
+      }
+      try { c.fillStyle = col; c.textAlign = align || 'center'; c.textBaseline = 'alphabetic';
+            c.direction = 'rtl'; c.fillText(t2, x, y); }
+      catch (e) { try { c.fillStyle = col; c.fillText(t2, x, y); } catch (e2) {} }
     };
     const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0a0f16'); g.addColorStop(.55, '#0d1420'); g.addColorStop(1, '#0a0f16');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
@@ -22311,19 +22316,36 @@ window.MIS_GOLF.sat={url:"mis_sat.webp?v=4",topo:"mis_topo.webp?v=4",south:31.89
       cvs.toBlob(b => { showStoryPreview(b, fname, fname); finish(); }, 'image/png');
     };
     const run = () => {
-      Promise.resolve(paint(helpers)).then(() => done()).catch(() => done());
+      /* STORY_ERROR_GUARD — اگر paint شکست خورد، به کاربر بگو نه عکس نیمه‌کاره */
+      Promise.resolve(paint(helpers))
+        .then(() => done())
+        .catch(err => {
+          try { console.error('[story] paint failed:', err); } catch (e) {}
+          const msg = (err && err.message) ? err.message : 'خطای نامشخص';
+          toast('⚠️ ساخت استوری ناقص ماند: ' + msg, 'orange');
+          finish();
+        });
     };
     const img = new Image();
     let drew = false;
-    /* THEME_V3 — دایرهٔ طلاییِ اطراف لوگو را خودِ paint دوبخشی می‌کشد
-       (حلقهٔ بیرونی/درونی + تودهٔ سبز زیرش)، پس فقط تصویر داخل دایره اینجا لازم است. */
     const afterLogo = () => {
+      /* استوری تقویم فصل (STORY_DESIGN_V13) هدر کامل خودش را می‌کشد؛
+         بقیهٔ استوری‌ها هدر استاندارد را همین‌جا می‌گیرند. */
+      const selfHeader = (typeof paint === 'function' && /استوری-تقویم-فصل\.png$/.test(fname || ''));
+      if (!selfHeader){
+        c.save(); c.beginPath(); c.arc(W / 2, 172, 82, 0, 7); c.lineWidth = 6; c.strokeStyle = GOLD; c.stroke(); c.restore();
+        txt(((window.GA_BRAND && GA_BRAND.get().nameFa) || 'آکادمی گلف پات کلاب'), W / 2, 308, '900', 46, GL);
+        txt(((window.GA_BRAND && GA_BRAND.get().nameEn) || 'PUTT CLUB').toUpperCase().split('').join(' '), W / 2, 352, '400', 21, 'rgba(212,175,55,.75)');
+        c.strokeStyle = 'rgba(212,175,55,.45)'; c.lineWidth = 2; c.beginPath(); c.moveTo(240, 386); c.lineTo(W - 240, 386); c.stroke();
+      }
       run();
     };
     img.onload = () => {
       if (drew) return; drew = true;
-      c.save(); c.beginPath(); c.arc(W / 2, 168, 84, 0, 7); c.clip();
-      try { c.drawImage(img, W / 2 - 84, 168 - 84, 168, 168); } catch (e) {}
+      const selfHeader = (typeof paint === 'function' && /استوری-تقویم-فصل\.png$/.test(fname || ''));
+      const lr = selfHeader ? 84 : 76, ly = selfHeader ? 168 : 172;
+      c.save(); c.beginPath(); c.arc(W / 2, ly, lr, 0, 7); c.clip();
+      try { c.drawImage(img, W / 2 - lr, ly - lr, lr * 2, lr * 2); } catch (e) {}
       c.restore(); afterLogo();
     };
     img.onerror = () => { if (!drew){ drew = true; afterLogo(); } };
@@ -25015,96 +25037,130 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
 
         /* ── ابزار: متن با گرادیان عمودی + هاله */
         const gradText = (t2, x, y, w2, px, top, bot, align, glowA, glowR) => {
-          F(w2, px); c.textAlign = align || 'center'; c.textBaseline = 'alphabetic'; c.direction = 'rtl';
+          /* STORY_SAFE_TEXT — هر ویژگی ممکن است روی موتورهای مختلف نباشد،
+             پس هر مرحله جدا محافظت می‌شود و در بدترین حالت متن تخت طلایی می‌نشیند. */
+          t2 = String(t2 == null ? '' : t2);
+          F(w2, px);
+          try { c.textAlign = align || 'center'; } catch (e) {}
+          try { c.textBaseline = 'alphabetic'; } catch (e) {}
+          try { c.direction = 'rtl'; } catch (e) {}
           /* اعداد فارسی با LRI/PDI ایزوله می‌شوند تا «۱۰» به «۱ ۰» نشکند */
-          t2 = String(t2).replace(/[\u06F0-\u06F9]+/g, m => '\u2066' + m + '\u2069');
-          const m = c.measureText(t2);
-          const asc = m.actualBoundingBoxAscent || px * .8;
-          const desc = m.actualBoundingBoxDescent || px * .2;
-          const lg2 = c.createLinearGradient(0, y - asc, 0, y + desc);
-          lg2.addColorStop(0, top); lg2.addColorStop(1, bot);
+          try { t2 = t2.replace(/[\u06F0-\u06F9]+/g, m => '\u2066' + m + '\u2069'); } catch (e) {}
+          let asc = px * .8, desc = px * .2;
+          try {
+            const m = c.measureText(t2);
+            if (m && isFinite(m.actualBoundingBoxAscent)) asc = m.actualBoundingBoxAscent || asc;
+            if (m && isFinite(m.actualBoundingBoxDescent)) desc = m.actualBoundingBoxDescent || desc;
+          } catch (e) {}
+          let paint = top;
+          try {
+            const lg2 = c.createLinearGradient(0, y - asc, 0, y + desc);
+            lg2.addColorStop(0, top); lg2.addColorStop(1, bot);
+            paint = lg2;
+          } catch (e) { paint = top; }
           if (glowR){
-            c.save(); c.shadowColor = 'rgba(228,168,30,' + (glowA == null ? .85 : glowA) + ')';
-            c.shadowBlur = glowR; c.fillStyle = lg2; c.fillText(t2, x, y); c.restore();
+            try {
+              c.save();
+              c.shadowColor = 'rgba(228,168,30,' + (glowA == null ? .85 : glowA) + ')';
+              c.shadowBlur = glowR; c.fillStyle = paint; c.fillText(t2, x, y);
+              c.restore();
+            } catch (e) { try { c.restore(); } catch (e2) {} }
           }
-          c.fillStyle = lg2; c.fillText(t2, x, y);
+          try { c.fillStyle = paint; c.fillText(t2, x, y); }
+          catch (e) { c.fillStyle = GL; c.fillText(t2, x, y); }
         };
 
         /* ── ابزار: خط طلایی درخشان سه‌پاس */
         const goldRule = (x0, x1, y, th, core, glow) => {
+          /* STORY_SAFE_RULE — گرادیان/سایه ممکن است روی موبایل نباشد؛ تخت می‌کشد */
           const n = x1 - x0;
-          c.save();
-          const g1 = c.createLinearGradient(x0, 0, x1, 0);
-          g1.addColorStop(0, 'rgba(228,168,30,0)'); g1.addColorStop(.5, 'rgba(228,168,30,.55)');
-          g1.addColorStop(1, 'rgba(228,168,30,0)');
-          c.fillStyle = g1; c.fillRect(x0, y - th, n, th * 2);
-          c.shadowColor = 'rgba(228,168,30,.55)'; c.shadowBlur = 14;
-          const gg = c.createLinearGradient(x0, 0, x1, 0);
-          gg.addColorStop(0, 'rgba(' + glow + ',0)'); gg.addColorStop(.5, 'rgba(' + glow + ',1)');
-          gg.addColorStop(1, 'rgba(' + glow + ',0)');
-          c.fillStyle = gg; c.fillRect(x0, y, n, th);
-          c.restore();
-          const gc = c.createLinearGradient(x0, 0, x1, 0);
-          gc.addColorStop(0, 'rgba(' + core + ',0)'); gc.addColorStop(.28, 'rgba(' + core + ',1)');
-          gc.addColorStop(.72, 'rgba(' + core + ',1)'); gc.addColorStop(1, 'rgba(' + core + ',0)');
-          c.fillStyle = gc; c.fillRect(x0, y, n, th);
+          try {
+            c.save();
+            const g1 = c.createLinearGradient(x0, 0, x1, 0);
+            g1.addColorStop(0, 'rgba(228,168,30,0)'); g1.addColorStop(.5, 'rgba(228,168,30,.55)');
+            g1.addColorStop(1, 'rgba(228,168,30,0)');
+            c.fillStyle = g1; c.fillRect(x0, y - th, n, th * 2);
+            c.shadowColor = 'rgba(228,168,30,.55)'; c.shadowBlur = 14;
+            const gg = c.createLinearGradient(x0, 0, x1, 0);
+            gg.addColorStop(0, 'rgba(' + glow + ',0)'); gg.addColorStop(.5, 'rgba(' + glow + ',1)');
+            gg.addColorStop(1, 'rgba(' + glow + ',0)');
+            c.fillStyle = gg; c.fillRect(x0, y, n, th);
+            c.restore();
+            const gc = c.createLinearGradient(x0, 0, x1, 0);
+            gc.addColorStop(0, 'rgba(' + core + ',0)'); gc.addColorStop(.28, 'rgba(' + core + ',1)');
+            gc.addColorStop(.72, 'rgba(' + core + ',1)'); gc.addColorStop(1, 'rgba(' + core + ',0)');
+            c.fillStyle = gc; c.fillRect(x0, y, n, th);
+          } catch (e) {
+            try { c.restore(); } catch (e2) {}
+            c.fillStyle = 'rgba(' + core + ',1)'; c.fillRect(x0, y, n, th);
+          }
         };
 
         /* ── ابزار: کادر شیشه‌ای با پخش نور بیرونی («افکت کل کادر») */
         const glassBox = (x0, y0, x1, y1, r) => {
+          /* STORY_SAFE_GLASS — اگر سایه/گرادیان نبود، شیشهٔ تخت با لبهٔ طلایی */
           const w = x1 - x0, h = y1 - y0;
-          /* ۱) پخش نور بیرونی — دو لایه */
-          c.save();
-          c.shadowColor = 'rgba(255,198,62,.55)'; c.shadowBlur = 46;
-          c.strokeStyle = 'rgba(255,198,62,.30)'; c.lineWidth = 10;
-          rrect(x0, y0, w, h, r); c.stroke();
-          c.shadowBlur = 22; c.strokeStyle = 'rgba(255,198,62,.42)'; c.lineWidth = 4;
-          rrect(x0, y0, w, h, r); c.stroke();
-          c.restore();
-          /* ۲) بدنهٔ سیاه عمیق با گرادیان ملایم */
-          const bgd = c.createLinearGradient(0, y0, 0, y1);
-          bgd.addColorStop(0, 'rgba(6,26,17,.94)'); bgd.addColorStop(.5, 'rgba(3,15,9,.95)');
-          bgd.addColorStop(1, 'rgba(4,18,11,.94)');
-          rrect(x0, y0, w, h, r); c.fillStyle = bgd; c.fill();
-          /* ۳) بازتاب شیشه: روشنایی بالا + نوار مورب */
-          c.save(); rrect(x0, y0, w, h, r); c.clip();
-          const hi = c.createLinearGradient(0, y0, 0, y0 + h * .62);
-          hi.addColorStop(0, 'rgba(240,255,246,.055)'); hi.addColorStop(1, 'rgba(240,255,246,0)');
-          c.fillStyle = hi; c.fillRect(x0, y0, w, h * .62);
-          c.beginPath(); c.moveTo(x1, y0); c.lineTo(x1, y0 + h * .46); c.lineTo(x0 + w * .20, y0);
-          c.closePath(); c.fillStyle = 'rgba(255,255,250,.022)'; c.fill();
-          const lo = c.createLinearGradient(0, y1 - 26, 0, y1);
-          lo.addColorStop(0, 'rgba(232,205,132,0)'); lo.addColorStop(1, 'rgba(232,205,132,.10)');
-          c.fillStyle = lo; c.fillRect(x0, y1 - 26, w, 26);
-          c.restore();
-          /* ۴) لبهٔ سه‌پاس */
-          c.save();
-          c.shadowColor = 'rgba(228,168,30,.9)'; c.shadowBlur = 16;
-          rrect(x0, y0, w, h, r); c.strokeStyle = C_LINE2; c.lineWidth = 3; c.stroke();
-          c.restore();
+          try {
+            c.save();
+            c.shadowColor = 'rgba(255,198,62,.55)'; c.shadowBlur = 46;
+            c.strokeStyle = 'rgba(255,198,62,.30)'; c.lineWidth = 10;
+            rrect(x0, y0, w, h, r); c.stroke();
+            c.shadowBlur = 22; c.strokeStyle = 'rgba(255,198,62,.42)'; c.lineWidth = 4;
+            rrect(x0, y0, w, h, r); c.stroke();
+            c.restore();
+          } catch (e) { try { c.restore(); } catch (e2) {} }
+
+          try {
+            const bgd = c.createLinearGradient(0, y0, 0, y1);
+            bgd.addColorStop(0, 'rgba(6,26,17,.94)'); bgd.addColorStop(.5, 'rgba(3,15,9,.95)');
+            bgd.addColorStop(1, 'rgba(4,18,11,.94)');
+            rrect(x0, y0, w, h, r); c.fillStyle = bgd; c.fill();
+          } catch (e) { rrect(x0, y0, w, h, r); c.fillStyle = INK; c.fill(); }
+
+          try {
+            c.save(); rrect(x0, y0, w, h, r); c.clip();
+            const hi = c.createLinearGradient(0, y0, 0, y0 + h * .62);
+            hi.addColorStop(0, 'rgba(240,255,246,.055)'); hi.addColorStop(1, 'rgba(240,255,246,0)');
+            c.fillStyle = hi; c.fillRect(x0, y0, w, h * .62);
+            c.beginPath(); c.moveTo(x1, y0); c.lineTo(x1, y0 + h * .46); c.lineTo(x0 + w * .20, y0);
+            c.closePath(); c.fillStyle = 'rgba(255,255,250,.022)'; c.fill();
+            const lo = c.createLinearGradient(0, y1 - 26, 0, y1);
+            lo.addColorStop(0, 'rgba(232,205,132,0)'); lo.addColorStop(1, 'rgba(232,205,132,.10)');
+            c.fillStyle = lo; c.fillRect(x0, y1 - 26, w, 26);
+            c.restore();
+          } catch (e) { try { c.restore(); } catch (e2) {} }
+
+          try {
+            c.save();
+            c.shadowColor = 'rgba(228,168,30,.9)'; c.shadowBlur = 16;
+            rrect(x0, y0, w, h, r); c.strokeStyle = C_LINE2; c.lineWidth = 3; c.stroke();
+            c.restore();
+          } catch (e) { try { c.restore(); } catch (e2) {} }
           rrect(x0, y0, w, h, r); c.strokeStyle = C_LINE; c.lineWidth = 2; c.stroke();
         };
 
         /* ── ابزار: تصویر در دایره با ماسک */
         const circlePic = (pic, cx, cy, r, cover) => {
           if (!pic) return;
-          c.save(); c.beginPath(); c.arc(cx, cy, r, 0, 7); c.clip();
           try {
+            c.save(); c.beginPath(); c.arc(cx, cy, r, 0, 7); c.clip();
             const sc = cover
               ? Math.max(r * 2 / pic.width, r * 2 / pic.height)
               : r * 2 / Math.min(pic.width, pic.height);
             const dw = pic.width * sc, dh = pic.height * sc;
             c.drawImage(pic, cx - dw / 2, cy - dh / 2, dw, dh);
-          } catch (e) {}
-          c.restore();
+            c.restore();
+          } catch (e) { try { c.restore(); } catch (e2) {} }
         };
 
         /* ═══ ۱) پس‌زمینهٔ اثر کامل ═══ */
         if (bgPic){ try { c.drawImage(bgPic, 0, 0, W, H); } catch (e) {} }
         else {
-          const bg = c.createLinearGradient(0, 0, W * .35, H);
-          bg.addColorStop(0, '#04140c'); bg.addColorStop(.5, '#07200f'); bg.addColorStop(1, '#020a06');
-          c.fillStyle = bg; c.fillRect(0, 0, W, H);
+          try {
+            const bg = c.createLinearGradient(0, 0, W * .35, H);
+            bg.addColorStop(0, '#04140c'); bg.addColorStop(.5, '#07200f'); bg.addColorStop(1, '#020a06');
+            c.fillStyle = bg; c.fillRect(0, 0, W, H);
+          } catch (e) { c.fillStyle = '#04140c'; c.fillRect(0, 0, W, H); }
         }
         /* اگر نوار گلف پایین در پس‌زمینه نیست، پانوراما را بکش */
         {
@@ -25127,11 +25183,12 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
 
         /* ═══ ۲) هالهٔ لوگو + لوگو + حلقهٔ طلایی ═══ */
         const LG_CX = W / 2, LG_CY = 152, LG_R = 70;
-        {
+        try {
           const halo = c.createRadialGradient(LG_CX, LG_CY, 0, LG_CX, LG_CY, 132);
           halo.addColorStop(0, 'rgba(198,163,74,.42)'); halo.addColorStop(1, 'rgba(198,163,74,0)');
           c.fillStyle = halo; c.fillRect(LG_CX - 132, LG_CY - 132, 264, 264);
-        }
+        } catch (e) { c.fillStyle = 'rgba(198,163,74,.16)';
+                      c.beginPath(); c.arc(LG_CX, LG_CY, 132, 0, 7); c.fill(); }
         circlePic(logoPic, LG_CX, LG_CY, LG_R, false);
         c.save();
         c.shadowColor = 'rgba(228,168,30,.75)'; c.shadowBlur = 18;
@@ -25162,9 +25219,12 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
         {
           /* تامبنیل دایره‌ای رویداد */
           const TR = 76, TCX = 900, TCY = 537;
-          const tg = c.createRadialGradient(TCX, TCY, TR * .8, TCX, TCY, TR + 18);
-          tg.addColorStop(0, 'rgba(198,163,74,.55)'); tg.addColorStop(1, 'rgba(198,163,74,0)');
-          c.fillStyle = tg; c.fillRect(TCX - TR - 18, TCY - TR - 18, (TR + 18) * 2, (TR + 18) * 2);
+          try {
+            const tg = c.createRadialGradient(TCX, TCY, TR * .8, TCX, TCY, TR + 18);
+            tg.addColorStop(0, 'rgba(198,163,74,.55)'); tg.addColorStop(1, 'rgba(198,163,74,0)');
+            c.fillStyle = tg; c.fillRect(TCX - TR - 18, TCY - TR - 18, (TR + 18) * 2, (TR + 18) * 2);
+          } catch (e) { c.fillStyle = 'rgba(198,163,74,.20)';
+                        c.beginPath(); c.arc(TCX, TCY, TR + 18, 0, 7); c.fill(); }
           circlePic(ballPic || panoPic, TCX, TCY, TR, true);
           c.save(); c.shadowColor = 'rgba(228,168,30,.8)'; c.shadowBlur = 14;
           c.beginPath(); c.arc(TCX, TCY, TR, 0, 7);
@@ -25175,7 +25235,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
           /* متن رویداد — راست‌چین */
           const TX = 800;
           txt('رویداد بعدی', TX, 464, '500', 22, '#e2c884', 'right');
-          gradText(nx2.title || '—', TX, 514, '900', 45, '#fff8c6', '#deb86e', 'right', .55, 15);
+          gradText((nx2.icon ? nx2.icon + ' ' : '') + (nx2.name || nx2.title || 'رویداد'), TX, 514, '900', 45, '#fff8c6', '#deb86e', 'right', .55, 15);
           const dline = dateLine(nx2);
           txt(dline, TX, 572, '500', 24, '#e2eae2', 'right');
           /* آیکن ساعت برداری، سمت چپ خط تاریخ */
@@ -25190,10 +25250,12 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
           /* شمارش معکوس */
           gradText(D.fa(left0), 196, 508, '900', 78, TXT_TOP, TXT_BOT, 'center', .62, 17);
           txt('روز تا شروع', 196, 566, '500', 19, '#c8b470', 'center');
-          const dv = c.createLinearGradient(0, 470, 0, 600);
-          dv.addColorStop(0, 'rgba(186,148,34,0)'); dv.addColorStop(.5, 'rgba(186,148,34,.42)');
-          dv.addColorStop(1, 'rgba(186,148,34,0)');
-          c.fillStyle = dv; c.fillRect(284, 470, 2, 130);
+          try {
+            const dv = c.createLinearGradient(0, 470, 0, 600);
+            dv.addColorStop(0, 'rgba(186,148,34,0)'); dv.addColorStop(.5, 'rgba(186,148,34,.42)');
+            dv.addColorStop(1, 'rgba(186,148,34,0)');
+            c.fillStyle = dv; c.fillRect(284, 470, 2, 130);
+          } catch (e) { c.fillStyle = 'rgba(186,148,34,.28)'; c.fillRect(284, 470, 2, 130); }
         }
 
         /* ═══ ۶) نوار رویداد دوم ═══ */
@@ -25212,7 +25274,7 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
             line2 += '  •  ساعت ' + (e2.timeFrom ? D.fa(e2.timeFrom) : '—');
             if (e2.timeTo) line2 += ' تا ' + D.fa(e2.timeTo);
           }
-          txt(e2.title || '—', 968, EY0 + 33, '700', 26, CREAM, 'right');
+          txt((e2.icon ? e2.icon + ' ' : '') + (e2.name || e2.title || 'رویداد'), 968, EY0 + 33, '700', 26, CREAM, 'right');
           txt(line2, 968, EY0 + 66, '400', 18, '#dbe3d8', 'right');
           gradText(D.fa(d2), 150, EY0 + 38, '900', 32, TXT_TOP, TXT_BOT, 'center', .5, 12);
           txt('روز', 150, EY0 + 68, '500', 15, '#c8b470', 'center');

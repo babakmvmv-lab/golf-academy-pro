@@ -24459,7 +24459,11 @@ const sp = $('#st-podium');
   function podiumResultsHash(){
     try{
       const ls = k => { try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ return null; } };
+      /* PODIUM_SCHEMA_V2 — امضای شکل payload هم بخشی از هش است. بدون آن،
+         افزودن فیلد تازه (مثل آمار سه‌ستونی استوری سایت) هش را عوض نمی‌کرد
+         و سایت تا ابد snapshot قدیمی بدون آمار را نشان می‌داد. */
       return cyrb53(JSON.stringify([
+        'podium-schema-v2',
         D.loadResults()||{},
         (D.loadPrograms ? D.loadPrograms() : ls('ga_programs'))||[],
         ls('ga_events'), ls('ga_tournaments'), ls('ga_tour_rules'),

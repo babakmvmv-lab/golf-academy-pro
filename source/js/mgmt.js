@@ -4031,6 +4031,14 @@
      چندروزه: { days:{ "0":{holes:{}}, "1":{holes:{} } }, finalDays:{ "0":true } }
      هر روز مستقل نهایی می‌شود؛ «final» کل، وقتی همهٔ روزها نهایی شدند. */
   function isMulti(t){ return !!(D.isMultiDay && D.isMultiDay(t)); }
+  /* CLOSED_GUARD_V1 — آیا این مسابقه «ثبت نهایی» شده و بسته است؟
+     تا پیش از این هیچ‌کدام از مسیرهای نوشتن (ثبت نهایی کارت، جریمه، حذف بازیکن،
+     ویزارد) بسته‌بودن را چک نمی‌کردند؛ نتیجه این بود که روی مسابقهٔ بسته می‌شد
+     داده را عوض کرد ولی رتبه‌بندی دوباره اجرا نمی‌شد — یک حالت نیمه‌خراب.
+     حالا اول باید «🔓 باز کردن مجدد» زده شود. */
+  function tourClosed(t){ return !!(D.loadResults()[t[0]] || {}).endedAt; }
+  const CLOSED_MSG = 'این مسابقه بسته شده — اول از «نتایج ثبت‌شده» دکمهٔ «🔓 باز کردن مجدد» را بزنید';
+
   function draftNew(){ return { holes: {}, final: false }; }
   function dayHolesOf(t, dr, dayIdx){
     if (!dr) return {};
@@ -4101,7 +4109,9 @@
 
   /* ثبت نهایی یک کارت پیش‌نویس: رفتن به ga_scorecards (ضربه+جریمه)
      چندروزه: برای هر روز یک کارت جدا با کلید day نوشته می‌شود. */
-  function scFinalize(t, pid, dayIdx){
+  function scFinalize(t, pid, dayIdx, force){
+    /* CLOSED_GUARD_V1: نوشتن روی مسابقهٔ بسته ممنوع — مگر از داخل finalizeTournament */
+    if (!force && tourClosed(t)) return false;
     const multi = isMulti(t);
     const dr = (scDraftTour(t[0]) || {})[pid];
     if (!dr) return false;
@@ -4181,7 +4191,11 @@
     const last = lastDayISO(t);
     if (!last) return true;
     const today = new Date().toISOString().slice(0, 10);
-    return today < last;    /* تا وقتی روز آخر نرسیده، باز است */
+    /* OPEN_THRU_LASTDAY_V1 — پیش از این `today < last` بود، پس مسابقه در «خودِ روز آخر»
+       هم بسته حساب می‌شد و محافظِ scAutoFinalize از کار می‌افتاد؛ نتیجه: با اولین
+       «همگام‌سازی نتایج» مسابقه‌ای که هنوز یک روز دیگر داشت بسته می‌شد.
+       حالا تا پایانِ روز آخر (شامل خودش) باز می‌ماند. */
+    return today <= last;
   }
   /* پایان خودکار مسابقه: وقتی همهٔ کارت‌های شروع‌شده «ثبت نهایی کارت» خوردند، مسابقه به «نتایج ثبت‌شده» می‌رود و از «نتایج مسابقات» ناپدید می‌شود */
   function scAutoFinalize(t){
@@ -4217,12 +4231,12 @@
       if (pid === '__meta') return;
       const key = pid.startsWith('free:') ? pid : +pid;
       if (!isMulti(t)){
-        if (!d.final && Object.keys(d.holes || {}).length >= allHoleCount(t)) scFinalize(t, key);
+        if (!d.final && Object.keys(d.holes || {}).length >= allHoleCount(t)) scFinalize(t, key, null, true);
       } else {
         (D.tourDaysOf(t) || []).forEach((_x, di) => {
           const holes = dayHolesOf(t, d, di);
           const need = dayHoleIds(t, di).length;
-          if (!dayFinal(t, d, di) && Object.keys(holes).length >= need) scFinalize(t, key, di);
+          if (!dayFinal(t, d, di) && Object.keys(holes).length >= need) scFinalize(t, key, di, true);
         });
       }
     });
@@ -4236,9 +4250,29 @@
     APP.toast(`🏁 «${esc(t[1])}» ثبت نهایی شد — نتایج و امتیازها در بخش «نتایج ثبت‌شده» آمد ✓`, 'green');
     return true;
   }
+  /* 🔓 REOPEN_TOUR_V1 — باز کردن مجدد مسابقهٔ بسته.
+     پیش از این هیچ مسیری برای حذف endedAt وجود نداشت؛ یک بار که «ثبت نهایی» می‌خورد
+     (یا «همگام‌سازی» اشتباهاً آن را می‌بست) مسابقه برای همیشه از «مسابقات باز» ناپدید می‌شد
+     و دیگر نمی‌شد روز بعدی اضافه کرد — دقیقاً اتفاق ۱۴۰۵/۰۹/۱۱ روی مسابقهٔ ۱۰۲۱.
+     این تابع فقط endedAt را برمی‌دارد: کارت‌ها، پیش‌نویس‌ها، شرکت‌کنندگان و رتبه‌ها
+     دست‌نخورده می‌مانند. نتیجهٔ ثبت‌شده (top/participants) هم پاک نمی‌شود تا تا وقتی
+     دوباره بسته شود همان‌جا بماند. */
+  function reopenTournament(t){
+    const r = D.loadResults();
+    const rec = r[t[0]];
+    if (!rec) return false;
+    if (!rec.endedAt) return false;
+    delete rec.endedAt;
+    delete rec.auto;                    /* دیگر «پایان خودکار» نیست */
+    rec.reopenedAt = new Date().toISOString();
+    r[t[0]] = rec;
+    D.saveResults(r);
+    return true;
+  }
   /* ⚠️ جریمهٔ بعد از ثبت: روی آخرین میدانِ کارت اعمال و نتایج به‌روز می‌شود
      چندروزه: روی آخرین میدانِ آخرین روزی که کارت دارد. */
   function scPenalty(t, pid, n){
+    if (tourClosed(t)){ APP.toast(CLOSED_MSG, 'orange'); return false; }
     const d = scDraftLoad();
     const dr = d[t[0]] && d[t[0]][pid];
     if (!dr) return false;
@@ -4268,6 +4302,7 @@
   }
   /* 🗑 حذف بازیکن از مسابقه بعد از ثبت */
   function scRemovePlayer(t, pid){
+    if (tourClosed(t)){ APP.toast(CLOSED_MSG, 'orange'); return false; }
     saveCards(extraCards().filter(c => !(c.tour === t[0] && c.pid === pid)));
     const d = scDraftLoad();
     if (d[t[0]]){ delete d[t[0]][pid]; scDraftSave(d); }
@@ -4488,14 +4523,14 @@
     /* MULTIDAY_V1 — استوری هم از همان موتور رتبه‌بندی می‌آید تا اعداد با پنل یکی باشد */
     const _wdS = (D.loadResults()[t[0]] || {}).withdrawn || {};
     const list2 = (Array.isArray(pars) && pars.length && !(D.isMultiDay && D.isMultiDay(t)))
-      ? extraCards().filter(c => c.tour === t[0]).map(c => {
+      ? cardsWithDrafts(t).filter(c => c.tour === t[0]).map(c => {
           const holes = Object.keys(c.strokes || {});
           const total = holes.reduce((a, h) => a + (c.strokes[h] | 0), 0);
           const par = holes.reduce((a, h) => a + (pars[+h - 1] || 0), 0);
           return { pid: c.pid, name: nameOf(c.pid), total, diff: total - par, free: String(c.pid).startsWith('free:') };
         }).sort((a, b) => a.diff - b.diff || a.total - b.total)
           .map((r, i, arr) => { r.rank = (i > 0 && arr[i-1].diff === r.diff && arr[i-1].total === r.total) ? arr[i-1].rank : i + 1; r.pts = ptsOfRank(r.rank); return r; })
-      : D.rankTournament(t, extraCards(), { free: (D.loadResults()[t[0]] || {}).free || [], withdrawn: _wdS, nameOf }).total
+      : D.rankTournament(t, cardsWithDrafts(t), { free: (D.loadResults()[t[0]] || {}).free || [], withdrawn: _wdS, nameOf }).total
           .filter(r => !_wdS[String(r.pid)])
           .map(r => ({ pid: r.pid, name: r.name, total: r.total, diff: r.diff, free: r.free, rank: r.rank, pts: ptsOfRank(r.rank) }));
     const dateF = t[5] && D.isoToShamsi ? fa(D.isoToShamsi(String(t[5]).slice(0, 10))) : '—';
@@ -4827,7 +4862,20 @@
 
   /* ═══ MULTIDAY_V1 — خروجی تصویری یک روز (استوری/PNG) ══════════════════════ */
   function dayStoryPng(t, dt, rows, wdRows, btn){
-    const W = 1080, H = 1350;
+    /* ═══ DAY_STORY_V13 — خروجی روز، هم‌خانوادهٔ استوری سکوی قهرمانی/نتایج ═══
+       بازنویسی ۱۴۰۵/۰۹/۱۱ بر پایهٔ گزارش کاربر:
+         • «فضای خالی عظیم» — ارتفاع ثابت ۱۳۵۰ بود ولی محتوا در ~۷۰۰ تمام می‌شد.
+           حالا ارتفاع پویا با کمینهٔ ۱۰۸۰ و سقف ۱۹۲۰ است.
+         • «علامت منفی برعکس» — '−' + عدد در direction=rtl به «۷−» تبدیل می‌شد.
+           حالا نماد و عدد در یک رشتهٔ LTR با جهت صریح کشیده می‌شوند.
+         • «slice(0,12)» — با ۲۰ بازیکن ۸ نفر حذف می‌شدند. حالا همه می‌آیند و
+           اندازهٔ فونت با تعداد ردیف تنظیم می‌شود (بدون سرریز).
+         • «بدون لوگو/فوتر برند» — سربرگ آکادمی + فوتر سایت/شبکه‌ها مثل بقیهٔ استوری‌ها. */
+    const W = 1080;
+    const ROWS_RS = Math.max(1, rows.length + (wdRows.length ? 1 : 0));
+    /* ارتفاع پویا: سربرگ ۴۶۰ + ردیف‌ها + فوتر ۱۵۰ */
+    const rowH = ROWS_RS > 14 ? 46 : ROWS_RS > 9 ? 54 : 62;
+    const H = Math.max(1080, Math.min(1920, 460 + ROWS_RS * rowH + 190));
     const cvs = document.createElement('canvas'); cvs.width = W; cvs.height = H;
     const c = cvs.getContext('2d');
     if (btn) btn.disabled = true;
@@ -4835,7 +4883,32 @@
     const fa = D.fa;
     const GOLD = '#d4af37', GL = '#f3d779', FG = '#eef3f8', MUT = '#8b96a4';
     const rrect = (x, y, w, h, r) => { c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); };
-    const txt = (s2, x, y, w, size, col, align = 'center') => { c.fillStyle = col; c.font = w + ' ' + size + 'px Tahoma,Arial,sans-serif'; c.textAlign = align; c.direction = 'rtl'; c.fillText(s2, x, y); };
+    const F = (w2, px) => { c.font = w2 + ' ' + px + 'px Vazirmatn, Tahoma, Arial, sans-serif'; };
+    const txt = (s2, x, y, w2, size, col, align = 'center') => {
+      s2 = String(s2 == null ? '' : s2);
+      c.fillStyle = col; F(w2, size);
+      c.textAlign = align; c.direction = 'rtl';
+      c.fillText(s2, x, y);
+    };
+    /* DIFF_LTR — «−۷» و «+۳» با جهت چپ‌به‌راست تا نماد سمت درست بماند */
+    const diffTxt = (d, x, y, size) => {
+      const s2 = d === 0 ? 'E' : (d > 0 ? '+' : '−') + fa(Math.abs(d));
+      const col = d < 0 ? '#7ee8b8' : d > 0 ? '#ffb0b0' : MUT;
+      c.fillStyle = col; F(700, size);
+      c.textAlign = 'center'; c.direction = 'ltr';
+      c.fillText(s2, x, y);
+    };
+    /* FIT — کوچک‌کردن فونت تا در عرض داده‌شده جا شود */
+    const fitPx = (s2, maxW, px, w2) => {
+      let v = px; F(w2, v);
+      while (v > 12 && c.measureText(String(s2)).width > maxW){ v -= 2; F(w2, v); }
+      return v;
+    };
+    const nameTxt = (s2, x, y, maxW, px, col) => {
+      const v = fitPx(s2, maxW, px, 700);
+      txt(s2, x, y, 700, v, col);
+    };
+
     const save = () => cvs.toBlob(b => {
       const url = URL.createObjectURL(b);
       const fname = 'خروجی-' + String(t[1]).replace(/\s+/g, '-') + '-' + String(dt.label).replace(/\s+/g, '-') + '.png';
@@ -4853,32 +4926,129 @@
       finish();
     }, 'image/png');
 
-    /* پس‌زمینه */
-    const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0b0f14'); g.addColorStop(1, '#101a26');
+    /* ── پس‌زمینهٔ V13: گرادیان تیره + هالهٔ طلایی + قاب ── */
+    const g = c.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#080c11'); g.addColorStop(.55, '#0d141d'); g.addColorStop(1, '#0a1016');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
-    c.strokeStyle = 'rgba(212,175,55,.35)'; c.lineWidth = 4; rrect(24, 24, W-48, H-48, 26); c.stroke();
-    txt('⛳ خروجی روز', W/2, 108, 700, 34, MUT);
-    txt(t[1], W/2, 168, 900, 46, GL);
-    txt(dt.label + ' • ' + (D.COURSE_NAME[dt.course] || ''), W/2, 214, 500, 28, FG);
-    txt(fa(dt.holeIds.length) + ' میدان • مجموع پار ' + fa(dt.par), W/2, 256, 500, 24, MUT);
-    const hy = 320;
-    txt('رتبه', 900, hy, 700, 22, MUT); txt('بازیکن', 520, hy, 700, 22, MUT);
-    txt('ضربه', 220, hy, 700, 22, MUT); txt('±', 90, hy, 700, 22, MUT);
-    c.strokeStyle = 'rgba(212,175,55,.35)'; c.beginPath(); c.moveTo(70, hy + 16); c.lineTo(W - 70, hy + 16); c.stroke();
-    let yy = hy + 66;
-    rows.slice(0, 12).forEach(r => {
-      txt(r.rank <= 3 ? ['🥇','🥈','🥉'][r.rank-1] : fa(r.rank), 900, yy, 700, 30, r.rank <= 3 ? GL : FG);
-      txt(r.name, 520, yy, r.rank <= 3 ? 800 : 600, 30, FG);
-      txt(fa(r.total), 220, yy, 800, 30, GL);
-      txt(r.diff === 0 ? 'E' : (r.diff > 0 ? '+' : '−') + fa(Math.abs(r.diff)), 90, yy, 700, 26, r.diff < 0 ? '#7ee8b8' : r.diff > 0 ? '#ffb0b0' : MUT);
-      yy += 62;
-    });
-    if (wdRows.length){
-      yy += 18;
-      txt('انصراف: ' + wdRows.map(r => r.name).join('، '), W/2, yy, 500, 24, '#ffb0b0');
-    }
-    txt('گزارش میان‌مسابقه‌ای — مسابقه همچنان باز است', W/2, H - 62, 500, 22, MUT);
-    save();
+    const glow = c.createRadialGradient(W * .5, 180, 20, W * .5, 180, 620);
+    glow.addColorStop(0, 'rgba(212,175,55,.16)'); glow.addColorStop(1, 'rgba(212,175,55,0)');
+    c.fillStyle = glow; c.fillRect(0, 0, W, 700);
+    c.strokeStyle = 'rgba(212,175,55,.32)'; c.lineWidth = 3; rrect(22, 22, W - 44, H - 44, 26); c.stroke();
+
+    /* ── سربرگ: لوگو + عنوان آکادمی ── */
+    const drawHead = () => {
+      /* LOGO_SETTLE — همان الگوی storyReportPng: منتظر load تصویر می‌مانیم، ولی اگر
+         هرگز answer نداد (فایل در دسترس نبود) بعد از ۲.۵ ثانیه بدون لوگو ادامه می‌دهیم.
+         نسبت ابعاد همیشه حفظ می‌شود — لوگو هرگز بازکشیده/بازرنگ نمی‌شود. */
+      let logo = null;
+      try {
+        logo = (window.GA_BRAND && GA_BRAND.logoUrl && GA_BRAND.logoUrl()) || 'assets/puttclub_logo.webp';
+      } catch (e) { logo = null; }
+
+      const paintAfterLogo = (hasLogo) => {
+        const o = hasLogo ? 0 : -96;      /* بی‌لوگو: سربرگ بالاتر می‌آید */
+        txt('⛳ خروجی روز', W / 2, 118 + 96 + o - 30, 700, 30, MUT);
+        txt(t[1], W / 2, 172 + 96 + o - 30, 900, 46, GL);
+        txt(dt.label + ' • ' + (D.COURSE_NAME[dt.course] || ''), W / 2, 218 + 96 + o - 30, 800, 28, FG);
+        txt(fa(dt.holeIds.length) + ' میدان • مجموع پار ' + fa(dt.par), W / 2, 258 + 96 + o - 30, 600, 24, MUT);
+      };
+
+      const done = (pic) => {
+        let hasLogo = false;
+        if (pic && pic.naturalWidth > 0){
+          const maxH = 92, maxW = 250;
+          const r0 = pic.naturalWidth / pic.naturalHeight;
+          let h0 = maxH, w0 = h0 * r0;
+          if (w0 > maxW){ w0 = maxW; h0 = w0 / r0; }
+          c.drawImage(pic, (W - w0) / 2, 64, w0, h0);
+          hasLogo = true;
+        }
+        paintAfterLogo(hasLogo);
+        build();
+      };
+
+      if (!logo){ done(null); return; }
+      const im = new Image();
+      let settled = false;
+      const go = (pic) => { if (settled) return; settled = true; done(pic); };
+      im.onload = () => go(im);
+      im.onerror = () => go(null);
+      setTimeout(() => go(null), 2500);
+      try { im.src = logo; } catch (e) { go(null); }
+    };
+
+    /* ── بدنه: جدول رتبه‌ها ── */
+    const build = () => {
+      /* VALIGN_MID — جدول بین سربرگ و فوتر عمودی وسط‌چین می‌شود تا فضای خالی
+         فقط پایین نیفتد (ایراد گزارش‌شدهٔ «فضای خالی عظیم»). */
+      const tableH = 60 + ROWS_RS * rowH + (wdRows.length ? 12 : 0);
+      const availTop = 380, availBottom = H - 150;
+      const top = Math.max(availTop, Math.round(availTop + ((availBottom - availTop) - tableH) / 2));
+      txt('رتبه', W - 96, top, 700, 22, MUT);
+      txt('بازیکن', W - 300, top, 700, 22, MUT);
+      txt('ضربه', 300, top, 700, 22, MUT);
+      txt('±', 108, top, 700, 22, MUT);
+      c.strokeStyle = 'rgba(212,175,55,.35)'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(70, top + 16); c.lineTo(W - 70, top + 16); c.stroke();
+
+      const fs = ROWS_RS > 18 ? 22 : ROWS_RS > 14 ? 25 : ROWS_RS > 9 ? 27 : 30;
+      let yy = top + 16 + rowH - 14;
+      rows.forEach((r, i) => {
+        /* ردیف‌های زوج: نوار شیشه‌ای ملایم برای خوانایی */
+        if (i % 2 === 0){
+          c.fillStyle = 'rgba(255,255,255,.028)';
+          rrect(58, yy - rowH + 18, W - 116, rowH - 8, 12); c.fill();
+        }
+        const medal = r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : null;
+        if (medal) txt(medal, W - 96, yy, 700, fs, GL);
+        else txt(fa(r.rank), W - 96, yy, 700, fs, FG);
+        nameTxt(r.name, W - 300, yy, 380, fs, r.rank <= 3 ? '#ffffff' : FG);
+        /* PARTIAL_MARK — «حتی یک نفر در یک میدان»: اگر کارت ناقص است، همان‌جا
+           تعداد میدان‌های ثبت‌شده را کنار نام نشان بده تا عدد گمراه‌کننده نباشد. */
+        const needN = dt.holeIds.length;
+        if (r.nH < needN){
+          const tag = fa(r.nH) + '/' + fa(needN);
+          c.fillStyle = 'rgba(212,175,55,.9)';
+          F(600, Math.max(14, fs - 12));
+          c.textAlign = 'left'; c.direction = 'ltr';
+          c.fillText(tag, 92, yy - 2);
+        }
+        txt(fa(r.total), 300, yy, 800, fs, GL);
+        diffTxt(r.diff, 108, yy, Math.max(18, fs - 4));
+        yy += rowH;
+      });
+
+      if (wdRows.length){
+        yy += 12;
+        const nm = wdRows.map(r => r.name).join('، ');
+        const v = fitPx('انصراف: ' + nm, W - 160, 22, 600);
+        txt('انصراف: ' + nm, W / 2, yy, 600, v, '#ffb0b0');
+        yy += rowH;
+      }
+
+      /* ── فوتر: خط + یادداشت + برند/شبکه‌ها ── */
+      const fy = H - 132;
+      c.strokeStyle = 'rgba(212,175,55,.22)'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(120, fy); c.lineTo(W - 120, fy); c.stroke();
+      txt('گزارش میان‌مسابقه‌ای — مسابقه همچنان باز است', W / 2, fy + 40, 600, 22, MUT);
+      /* FOOTER_SOC_CLEAN — آدرس‌ها بدون توکن/کوئری و بدون تکرار puttclub.ir */
+      let soc = 'puttclub.ir';
+      try {
+        const si = getSiteInfo();
+        const list = (si && si.contact && Array.isArray(si.contact.socials) ? si.contact.socials : []).filter(x => x && x.url);
+        const s0 = list.find(x => x.net === 'instagram') || list[0];
+        if (s0){
+          const u = String(s0.url).replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[?#]/)[0].replace(/\/+$/, '');
+          const igm = u.match(/instagram\.com\/([^/]+)/i);
+          const handle = igm ? '@' + igm[1] : u;
+          if (handle && soc.indexOf(handle) < 0) soc += '   ·   ' + handle;
+        }
+      } catch (e) {}
+      txt(soc, W / 2, fy + 78, 600, 20, 'rgba(212,175,55,.85)');
+      save();
+    };
+
+    drawHead();
   }
 
   /* ── گزارش پایانی مسابقه: سکو + رتبه‌بندی بر اساس کمترین ضربه (نسبت به مجموع پار) ── */
@@ -4898,20 +5068,32 @@
     /* MULTIDAY_V1 + انصراف: رتبه‌بندی از موتور مشترک data.js می‌آید تا پنل و پنل مدیریت یکسان ببینند */
     const analysis = () => {
       const rr = D.loadResults()[t[0]] || {};
-      return D.rankTournament(t, extraCards(), {
+      /* DRAFT_BRIDGE_V1 — گزارش پایانی و خروجی روز باید پیش‌نویس‌های در جریان را هم ببیند */
+      return D.rankTournament(t, cardsWithDrafts(t), {
         free: rr.free || [], withdrawn: (rr.withdrawn && typeof rr.withdrawn === 'object') ? rr.withdrawn : {}, nameOf,
       });
     };
     const rows = () => analysis().total.map(r => Object.assign({}, r, { pts: ptsOfRank(r.rank) }));
     const dayRows = () => analysis().dayTables;
     const withdrawnRows = () => analysis().withdrawn;
-    const pending = () => Object.entries(scDraftTour(t[0]))
+    /* PENDING_ANY_V1 — پیش از این فقط کارت‌های «کامل» (همهٔ میدان‌ها) در «در انتظار ثبت نهایی»
+       می‌آمدند و کارت ناقص هیچ‌جا دیده نمی‌شد: نه در جدول (چون فقط کارت ثبت‌شده می‌آمد)،
+       نه در «در انتظار» (چون شرط «کامل‌بودن» داشت). حالا هر پیش‌نویسی که دست‌کم یک
+       میدان دارد در فهرست می‌آید — خواستهٔ صریح کاربر: «حتی یک نفر در یک میدان». */
+    const draftStarted = () => Object.entries(scDraftTour(t[0]))
       .filter(([k, d]) => {
         if (k === '__meta' || !d) return false;
-        if (multi) return daysDef.some((_x, i) => !dayFinal(t, d, i) && Object.keys(dayHolesOf(t, d, i)).length >= dayHoleIds(t, i).length);
-        return !d.final && Object.keys(d.holes || {}).length >= holeIds.length;
+        if (multi) return daysDef.some((_x, i) => !dayFinal(t, d, i) && Object.keys(dayHolesOf(t, d, i)).length > 0);
+        return !d.final && Object.keys(d.holes || {}).length > 0;
       })
       .map(([pid]) => pid.startsWith('free:') ? pid : +pid);
+    /* «آمادهٔ ثبت نهایی» = همان فهرست ولی فقط کارت‌های کامل — دکمهٔ ثبت گروهی فقط این‌ها را می‌بندد */
+    const pending = () => draftStarted().filter(pid => {
+      const d = scDraftTour(t[0])[String(pid)];
+      if (!d) return false;
+      if (multi) return daysDef.some((_x, i) => !dayFinal(t, d, i) && Object.keys(dayHolesOf(t, d, i)).length >= dayHoleIds(t, i).length);
+      return !d.final && Object.keys(d.holes || {}).length >= holeIds.length;
+    });
     const diffChip = d => d === 0
       ? '<span class="chip dim" style="font-weight:800">E</span>'
       : `<span class="chip ${d < 0 ? 'green' : ''}" style="font-weight:800;${d > 0 ? 'background:rgba(229,57,53,.14);border:1px solid rgba(229,57,53,.4);color:#ffb0b0' : ''}">${d > 0 ? '+' : '−'}${D.fa(Math.abs(d))}</span>`;
@@ -4921,13 +5103,28 @@
     rp.style.cssText = 'position:fixed;inset:0;z-index:9100;background:#0B0F14;display:flex;flex-direction:column;overflow:auto';
 
     function render(){
-      const list = rows(), pend = pending();
+      const list = rows(), pend = pending(), live = draftStarted();
       const ana = analysis();
       const dTabs = ana.dayTables;
       const wRows = ana.withdrawn;
       const medals = ['🥇','🥈','🥉'];
       const freeList = ((D.loadResults()[t[0]] || {}).free) || [];
-      if (!list.length && !pend.length && !freeList.length && !wRows.length){
+      /* LIVE_BAR_V1 — نوار شفافیت: چند نفر در حال ثبت و هر کدام چند میدان.
+         تا کاربر بداند چرا کارتی «در انتظار» است، حتی اگر یک میدان بیشتر ثبت نشده باشد. */
+      const liveInfo = liveDraftRows(t);
+      const liveBar = liveInfo.length ? (() => {
+        const byPid = {};
+        liveInfo.forEach(x => { byPid[String(x.pid)] = byPid[String(x.pid)] || { pid: x.pid, holes: 0, need: 0, final: true };
+          const o = byPid[String(x.pid)]; o.holes += x.holes; o.need += x.need; o.final = o.final && x.final; });
+        const items = Object.values(byPid);
+        const names = items.slice(0, 4).map(x => `${esc(nameOf(x.pid))} (${D.fa(x.holes)}/${D.fa(x.need)})`).join(' • ');
+        const more = items.length > 4 ? ` و ${D.fa(items.length - 4)} نفر دیگر` : '';
+        return `<div class="glass" style="border:1px dashed rgba(212,175,55,.4);padding:9px 13px;margin:10px 0;display:flex;align-items:center;gap:9px;flex-wrap:wrap" data-no-pdf>
+          <span style="font-size:11.5px;flex:1">⏳ <b>${D.fa(items.length)}</b> نفر در حال ثبت — ${names}${more}</span>
+          ${pend.length ? `<button class="btn sm" id="tr-livefin" style="background:linear-gradient(135deg,#1ebb8a,#15996f);color:#fff;font-weight:800;font-size:10px;padding:4px 10px">✅ ثبت نهایی ${D.fa(pend.length)} کارت کامل</button>` : ''}
+        </div>`;
+      })() : '';
+      if (!list.length && !pend.length && !live.length && !freeList.length && !wRows.length){
         /* FIX_EMPTY_REPORT: به‌جای صفحهٔ خالی، شناسنامهٔ مسابقه + راهنمای قدم‌به‌قدم نمایش داده می‌شود */
         const jj = D.jalaliInfo(D.dateFrom(t[5]));
         const dayLine = multi
@@ -4974,6 +5171,7 @@
           <span style="flex:1;font-size:11.5px">⏳ ${D.fa(pend.length)} کارت کامل در انتظار «ثبت نهایی» است — ثبت نشوند، در گزارش نمی‌آیند.</span>
           <button class="btn sm" id="tr-finall" style="background:linear-gradient(135deg,#1ebb8a,#15996f);color:#fff;font-weight:800">✅ ثبت نهایی ${D.fa(pend.length)} کارت</button>
         </div>` : ''}
+        ${liveBar}
         ${list.length ? `<div class="tr-podium" style="display:flex;gap:9px;justify-content:center;align-items:flex-end;margin:16px 0 6px">
           ${[list[1], list[0], list[2]].filter(Boolean).map(r => {
             const idx = list.indexOf(r);
@@ -5052,6 +5250,15 @@
       $('#tr-x').addEventListener('click', () => { rp.style.display = 'none'; if (onChange) onChange(); });
       const tp = $('#tr-part');
       if (tp) tp.addEventListener('click', () => openParticipantsModal(t, () => render()));
+      const lf = $('#tr-livefin');
+      if (lf) lf.addEventListener('click', () => {
+        pend.forEach(pid => scFinalize(t, pid));
+        APP.toast(`📥 ${D.fa(pend.length)} کارت ثبت نهایی شد`, 'green');
+        scAutoFinalize(t);
+        APP.reloadData();
+        if (onChange) onChange();
+        render();
+      });
       const fz = $('#tr-finall');
       if (fz) fz.addEventListener('click', () => {
         pend.forEach(pid => scFinalize(t, pid));
@@ -5061,7 +5268,29 @@
         render();
       });
       const fbt = $('#tr-finalize');
-      if (fbt) fbt.addEventListener('click', () => { if (finalizeTournament(t)){ if (onChange) onChange(); render(); } });
+      /* SYNC_NOT_CLOSE_V1 — پیش از این «🔄 همگام‌سازی نتایج» و «🏁 ثبت نهایی مسابقه» هر دو
+         به finalizeTournament می‌رفتند و آن endedAt را ست می‌کرد؛ یعنی یک «همگام‌سازی»
+         ساده مسابقهٔ باز را می‌بست (اتفاق ۱۴۰۵/۰۹/۱۱ روی مسابقهٔ ۱۰۲۱).
+         حالا: باز → ثبت نهایی (با تأیید) • بسته → فقط همگام‌سازی، بدون بستن. */
+      if (fbt) fbt.addEventListener('click', () => {
+        const closed = !!(D.loadResults()[t[0]] || {}).endedAt;
+        if (closed){
+          syncResultsFromCards(t);
+          APP.reloadData();
+          APP.toast('🔄 رتبه‌ها و نتایج به‌روز شد — مسابقه بسته نشد', 'green');
+          if (onChange) onChange();
+          render();
+          return;
+        }
+        confirmPop({
+          title: '🏁 ثبت نهایی مسابقه',
+          itemName: t[1] || '',
+          body: 'این مسابقه از «مسابقات باز» خارج می‌شود و به «نتایج ثبت‌شده» می‌رود. تا وقتی باز است می‌توانید روزهای بعد را اضافه کنید؛ از دکمهٔ «🔓 باز کردن مجدد» هم هر وقت خواستید برمی‌گردانید.',
+          danger: false,
+          confirmLabel: 'بله، ثبت نهایی و بستن',
+          onYes: () => { if (finalizeTournament(t)){ if (onChange) onChange(); render(); } },
+        });
+      });
       const toENr = s => String(s || '').replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[^\d]/g, '');
       $$('#tour-report [data-pen]').forEach(b => b.addEventListener('click', () => {
         const pid = b.dataset.pen.startsWith('free:') ? b.dataset.pen : +b.dataset.pen;
@@ -5458,17 +5687,23 @@
     const day = days[dayIdx];
     if (!day) return;
     const rr = D.loadResults()[t[0]] || {};
-    const ana = D.rankTournament(t, extraCards(), {
+    /* DRAFT_BRIDGE_V1 — پیش‌نویس‌های در جریان هم دیده می‌شوند (قبلاً فقط کارت‌های ثبت‌نهایی) */
+    const ana = D.rankTournament(t, cardsWithDrafts(t), {
       free: rr.free || [], withdrawn: (rr.withdrawn && typeof rr.withdrawn === 'object') ? rr.withdrawn : {},
       nameOf: pid => String(pid).startsWith('free:') ? String(pid).slice(5) : (D.nameOf ? D.nameOf(+pid) : String(pid)),
     });
     const dt = ana.dayTables[dayIdx];
+    if (!dt) return;
     const rows = dt.rows.filter(r => !r.withdrawn);
     const wdRows = dt.rows.filter(r => r.withdrawn);
-    const list = rr.free || [];
     if (rows.length){
       try { dayStoryPng(t, dt, rows, wdRows, btn); return; }
-      catch(e){ /* اگر ساخت تصویر ممکن نبود، به خروجی چاپ برمی‌گردیم */ }
+      catch(e){
+        /* DAY_STORY_NOISE_V1 — قبلاً این catch خالی بود و هر خطای رندر بی‌صدا کاربر را
+           به «خروجی چاپ» می‌انداخت، بدون اینکه بفهمد چرا استوری نیامد. */
+        console.error('DAY_STORY_FAIL', e);
+        if (window.APP && APP.toast) APP.toast('⚠️ ساخت عکس روز ممکن نشد — جدول ساده نمایش داده می‌شود', 'orange');
+      }
     }
     /* خروجی ساده و مطمئن: صفحهٔ چاپ */
     const jd = D.jalaliInfo(new Date(D.dateFrom(day.d)));
@@ -6125,6 +6360,7 @@
           <button class="btn sm ghost" data-mrrep="${tid}" title="گزارش مسابقه + جریمه/حذف بازیکن">✏️ ویرایش</button>
           ${+t[2] === 1 ? `<button class="btn sm ghost" data-mrnational="${tid}">🏅 مقام‌های ۱ تا ۵ کشوری</button>` : ''}
           <button class="btn sm" data-mrstory="${tid}" title="عکس استوری اینستاگرام (۱۰۸۰×۱۹۲۰) — دانلود/اشتراک" style="background:linear-gradient(135deg,#d62976,#fa7e1e);color:#fff;font-weight:800;font-size:10px;padding:4px 9px">📱 استوری</button>
+          <button class="btn sm ghost" data-mrreopen="${tid}" title="این مسابقه را دوباره «باز» می‌کند تا بتوانید روزهای بعدی را اضافه کنید — کارت‌ها و نتایج دست نمی‌خورند" style="font-size:10px;padding:4px 9px">🔓 باز کردن مجدد</button>
         </div>`;
       }).join('') : `<div style="color:var(--muted);font-size:12.5px;padding:8px;line-height:1.9">
         هنوز مسابقه‌ای «ثبت نهایی» نشده است.<br>
@@ -6141,6 +6377,24 @@
       $$('#mr-list [data-mrrep]').forEach(b => b.addEventListener('click', () => {
         const t = S.tournaments.find(x => x[0] === +b.dataset.mrrep);
         if (t) tourReport(t, () => { renderSavedResults(); });
+      }));
+      $$('#mr-list [data-mrreopen]').forEach(b => b.addEventListener('click', () => {
+        const t = S.tournaments.find(x => x[0] === +b.dataset.mrreopen);
+        if (!t) return;
+        confirmPop({
+          title: '🔓 باز کردن مجدد مسابقه',
+          itemName: t[1] || 'این مسابقه',
+          body: 'مسابقه به «مسابقات باز» برمی‌گردد و می‌توانید روزهای بعدی را اضافه کنید. کارت‌های اسکور، شرکت‌کنندگان و رتبه‌ها دست نمی‌خورند؛ فقط برچسب «پایان» برداشته می‌شود. هر وقت خواستید دوباره «ثبت نهایی» بزنید.',
+          danger: false,
+          confirmLabel: 'بله، بازش کن',
+          onYes: () => {
+            if (reopenTournament(t)){
+              APP.reloadData();
+              APP.toast(`🔓 «${t[1]}» دوباره باز شد — در «مسابقات باز» است`, 'green');
+              renderSavedResults();
+            } else APP.toast('این مسابقه از قبل باز است', 'orange');
+          },
+        });
       }));
       $$('#mr-list [data-mrstory]').forEach(b => b.addEventListener('click', () => {
         const t = S.tournaments.find(x => x[0] === +b.dataset.mrstory);
@@ -7268,6 +7522,68 @@
   }
   function extraTours(){ try{ const a = JSON.parse(localStorage.getItem('ga_tournaments')||'[]'); return Array.isArray(a) ? a.map(unwrapTour) : []; }catch(e){ return []; } }
   function extraCards(){ try{ return JSON.parse(localStorage.getItem('ga_scorecards')||'[]'); }catch(e){ return []; } }
+  /* ═══ DRAFT_BRIDGE_V1 — پلِ «پیش‌نویس» به «گزارش» ═══════════════════════════
+     ریشهٔ باگ ۱۴۰۵/۰۹/۱۱: هر ضربه‌ای که در ویزارد وارد می‌شد به ga_score_draft می‌رفت،
+     ولی گزارش روز / گزارش پایانی / استوری فقط از ga_scorecards (کارت‌های ثبت‌نهایی‌شده)
+     می‌خواندند. تا وقتی «✅ ثبت نهایی» زده نمی‌شد، خروجی روز کاملاً خالی می‌آمد
+     (dayTables[0].rows = 0) و کاربر «اطلاعات نیامده» می‌دید.
+     این تابع پیش‌نویس‌های همان مسابقه را به‌صورت «کارت موقت» کنار کارت‌های ثبت‌شده
+     می‌گذارد تا هر ورودی — حتی یک نفر در یک میدان — در خروجی دیده شود.
+     قواعد:
+       • کارت ثبت‌شده برای همان (بازیکن، روز) همیشه برندهٔ پیش‌نویس است (دادهٔ رسمی).
+       • فقط میدان‌هایی که ضربهٔ معتبر (>۰) دارند منتقل می‌شوند.
+       • پیش‌نویس هیچ‌وقت روی دیسک نوشته نمی‌شود؛ فقط برای خواندن است. */
+  function cardsWithDrafts(t){
+    const out = extraCards().slice();
+    let draft = {};
+    try { draft = (scDraftLoad()[t[0]] || {}); } catch(e){ draft = {}; }
+    const multi = isMulti(t);
+    const dayList = multi ? (D.tourDaysOf(t) || []).map((_x, i) => i) : [0];
+    Object.keys(draft).forEach(k => {
+      if (k === '__meta') return;
+      const d = draft[k];
+      if (!d) return;
+      const pid = k.startsWith('free:') ? k : +k;
+      dayList.forEach(di => {
+        const hmap = dayHolesOf(t, d, di);
+        const keys = Object.keys(hmap || {}).filter(h => Number.isFinite(+(hmap[h] || {}).s) && +(hmap[h] || {}).s > 0);
+        if (!keys.length) return;
+        /* اگر کارت رسمی همان روز هست، پیش‌نویس نادیده گرفته می‌شود */
+        const has = out.some(c => c && +c.tour === +t[0] && String(c.pid) === String(pid) &&
+                                  (multi ? (+c.day || 0) === di : true));
+        if (has) return;
+        const strokes = {};
+        keys.forEach(h => { const e2 = hmap[h] || {}; strokes[h] = (+e2.s || 0) + (+e2.pen || 0); });
+        out.push(multi ? { tour: t[0], pid, day: di, strokes, live: true }
+                       : { tour: t[0], pid, strokes, live: true });
+      });
+    });
+    return out;
+  }
+  /* فهرست کارت‌های «در جریان» برای شفافیت در UI:
+     [{pid, day, holes, need, name}] — تا کاربر بداند چند نفر و چند میدان ثبت شده. */
+  function liveDraftRows(t){
+    const rows = [];
+    let draft = {};
+    try { draft = (scDraftLoad()[t[0]] || {}); } catch(e){ draft = {}; }
+    const multi = isMulti(t);
+    const dayList = multi ? (D.tourDaysOf(t) || []).map((_x, i) => i) : [0];
+    Object.keys(draft).forEach(k => {
+      if (k === '__meta') return;
+      const d = draft[k];
+      if (!d) return;
+      const pid = k.startsWith('free:') ? k : +k;
+      dayList.forEach(di => {
+        const hmap = dayHolesOf(t, d, di);
+        const n = Object.keys(hmap || {}).filter(h => Number.isFinite(+(hmap[h] || {}).s) && +(hmap[h] || {}).s > 0).length;
+        if (!n) return;
+        const need = dayHoleIds(t, di).length;
+        const isFinal = dayFinal(t, d, di);
+        rows.push({ pid, day: di, holes: n, need, final: isFinal, done: n >= need });
+      });
+    });
+    return rows;
+  }
   function saveCourses(a){ try{ localStorage.setItem('ga_courses', JSON.stringify(a)); }catch(e){} }
   /* uid پایدار برای هر مسابقه (کلید ادغام ابری). رکوردهای قدیمی بدون uid، هش قطعی می‌گیرند
      تا روی همهٔ دستگاه‌ها یکسان باشد و ویرایش نام، هویت مسابقه را عوض نکند. */
@@ -7377,6 +7693,8 @@
              storyReportPng,
              finalizeTournament, scWithdraw, scPenalty, scRemovePlayer, isMulti, dayHolesOf, dayFinal,
              mgmtTournaments, mgmtResults, pageMgmt, renderMgmtTab, tourReport, openScoreWizard, openScorecardModal, get mgmtTab(){ return mgmtTab; }, set mgmtTab(v){ mgmtTab = v; },
-             defaultDays, playDaysCount, multiDayBoxHtml, mgmtCalendar },
+             defaultDays, playDaysCount, multiDayBoxHtml, mgmtCalendar,
+             /* DAY_BUG_TEST_HOOKS — برای تست خودکار باگ گزارش روز/بستن مسابقه */
+             dayOutput, dayStoryPng, reopenTournament, tourClosed, cardsWithDrafts, liveDraftRows, scFinalize },
   };
 })();

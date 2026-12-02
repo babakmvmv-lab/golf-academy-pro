@@ -22313,10 +22313,34 @@ window.MIS_GOLF.sat={url:"mis_sat.webp?v=4",topo:"mis_topo.webp?v=4",south:31.89
     helpers.__all = ['W','H','GOLD','GL','FG','MUT','F','rrect','txt','c'];
     const done = () => {
       const fy = H - 118;
-      c.strokeStyle = 'rgba(212,175,55,.45)'; c.lineWidth = 2; c.beginPath(); c.moveTo(120, fy - 42); c.lineTo(W - 120, fy - 42); c.stroke();
-      txt(((window.GA_BRAND && GA_BRAND.host()) || 'puttclub.ir'), W / 2, fy + 8, '800', 34, GL);
-      const ig = ((window.GA_BRAND && GA_BRAND.get && GA_BRAND.get().instagram) || 'puttclub').replace(/^@/, '');
-      txt('📷 اینستاگرام  @' + ig, W / 2, fy + 58, '500', 24, MUT, 'center', 960);
+      /* STORY_FOOTER — در استوری تقویم فصل (V13) فوتر با طلاییِ گرم و خط درخشان،
+         بقیهٔ استوری‌ها همان فوتر استاندارد را می‌گیرند. */
+      const isCalStory = /استوری-تقویم-فصل\.png$/.test(fname || '');
+      if (isCalStory){
+        try {
+          const gr = c.createLinearGradient(292, 0, 788, 0);
+          gr.addColorStop(0, 'rgba(226,184,52,0)'); gr.addColorStop(.3, 'rgba(226,184,52,1)');
+          gr.addColorStop(.7, 'rgba(226,184,52,1)'); gr.addColorStop(1, 'rgba(226,184,52,0)');
+          c.save(); c.shadowColor = 'rgba(228,168,30,.55)'; c.shadowBlur = 12;
+          c.fillStyle = gr; c.fillRect(292, fy - 44, 496, 2); c.restore();
+        } catch (e) { c.fillStyle = 'rgba(226,184,52,.8)'; c.fillRect(292, fy - 44, 496, 2); }
+        const url = ((window.GA_BRAND && GA_BRAND.host()) || 'puttclub.ir');
+        try {
+          F('900', 44);
+          const lg = c.createLinearGradient(0, fy - 30, 0, fy + 14);
+          lg.addColorStop(0, '#ecc66c'); lg.addColorStop(1, '#aa842e');
+          c.save(); c.shadowColor = 'rgba(228,168,30,.6)'; c.shadowBlur = 14;
+          c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+          c.fillStyle = lg; c.fillText(url, W / 2, fy + 12); c.restore();
+        } catch (e) { txt(url, W / 2, fy + 12, '900', 44, '#ecc66c'); }
+        const ig = ((window.GA_BRAND && GA_BRAND.get && GA_BRAND.get().instagram) || 'puttclub').replace(/^@/, '');
+        txt('اینستاگرام  @' + ig, W / 2, fy + 62, '500', 26, '#e9eef0', 'center', 960);
+      } else {
+        c.strokeStyle = 'rgba(212,175,55,.45)'; c.lineWidth = 2; c.beginPath(); c.moveTo(120, fy - 42); c.lineTo(W - 120, fy - 42); c.stroke();
+        txt(((window.GA_BRAND && GA_BRAND.host()) || 'puttclub.ir'), W / 2, fy + 8, '800', 34, GL);
+        const ig = ((window.GA_BRAND && GA_BRAND.get && GA_BRAND.get().instagram) || 'puttclub').replace(/^@/, '');
+        txt('📷 اینستاگرام  @' + ig, W / 2, fy + 58, '500', 24, MUT, 'center', 960);
+      }
       cvs.toBlob(b => { showStoryPreview(b, fname, fname); finish(); }, 'image/png');
     };
     const run = () => {
@@ -25343,12 +25367,9 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
           }
         }
 
-        /* ═══ ۸) فوتر ═══ */
-        goldRule(292, 788, 1804, 2, '226,184,52', '178,128,24');
-        gradText(((window.GA_BRAND && GA_BRAND.host()) || 'puttclub.ir'),
-                 W / 2, 1862, '900', 44, FOOT_TOP, FOOT_BOT, 'center', .55, 15);
-        const ig = ((window.GA_BRAND && GA_BRAND.get && GA_BRAND.get().instagram) || 'puttclub').replace(/^@/, '');
-        txt('اینستاگرام  @' + ig, W / 2, 1906, '500', 26, '#e9eef0', 'center', 960);
+        /* ═══ ۸) فوتر ═══
+           توجه: فوتر را هلپر عمومی igStory در done() می‌کشد (puttclub.ir + اینستاگرام).
+           اینجا دوباره کشیده نمی‌شود تا متن دوبار روی هم نیفتد. */
       });
     });
 

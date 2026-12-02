@@ -546,8 +546,16 @@
     if (!/استوری-تقویم-فصل\.png$/.test(fname || '')){
       const bgi = new Image();
       bgi.onload = () => { bgImg = bgi; bgReady = true; };
-      bgi.onerror = () => { bgFailed = true; };
-      bgi.src = 'assets/story_bg.webp';
+      bgi.onerror = () => {
+        /* اگر بک اختصاصی سکو موجود نبود، به بک عمومی برگرد تا خروجی خالی نماند */
+        if (bgi.dataset.fallback === '1'){ bgFailed = true; return; }
+        bgi.dataset.fallback = '1';
+        bgi.src = 'assets/story_bg.webp';
+      };
+      /* PODIUM_BG_V7 — استوری سکو بک اختصاصی «شب فینال فصل» می‌گیرد */
+      bgi.src = /استوری-سکوی-قهرمانی\.png$/.test(fname || '')
+        ? 'assets/podium_bg_v7.webp'
+        : 'assets/story_bg.webp';
     }
     /* ═══ STORY_DRAW_COORD_V1 ═══
        BUGFIX ریشه‌ای «سکوی قهرمانی بکگراند ندارد»:
@@ -1005,19 +1013,18 @@ const sp = $('#st-podium');
             c.fillStyle = C.RULE; c.fillRect(x0, y, x1 - x0, th);
           };
 
-          /* ── عنوان ── */
-          /* MEDALS_V1 — جام واقعی بالای عنوان، جای ایموجی */
-          gradText('سکوی قهرمانی فصل', W / 2, 452, '800', 42, C.TXT_TOP, C.TXT_BOT, 'center', .55, 15);
-          /* MEDALS_V1 — جام واقعی هم‌ردیف عنوان (سمت راست، مثل ایموجی قبلی که ابتدای متن بود).
-             جای ثابت بالای عنوان با لوگو/زیرنویس انگلیسی تصادم داشت؛ پس با عرض متن محاسبه می‌شود. */
+          /* ── عنوان ── «سکوی قهرمانی فصل ۱۴۰۵» یکجا و راست‌چین.
+             خط «FedEx Style • سال» حذف شد؛ سال کنار «فصل» می‌نشیند. */
+          const P_YEAR = D.fa(D.seasonYear);
+          const P_TITLE = 'سکوی قهرمانی فصل';
           try {
             F('800', 42);
-            const tw = c.measureText('سکوی قهرمانی فصل').width || 420;
-            const gx = W / 2 + tw / 2 + 40;
-            if (gx < W - 70) PC_MEDALS.paintTrophy(c, 1, gx, 436, 62, { shadow: true });
+            const twAll = c.measureText(P_TITLE + '\u2009' + P_YEAR).width || 480;
+            const gx = (W + twAll) / 2 + 46;
+            if (gx < W - 34) PC_MEDALS.paintTrophy(c, 1, gx, 436, 62, { shadow: true });
           } catch (e) {}
+          gradText(P_TITLE + '\u2009' + P_YEAR, W / 2, 452, '800', 42, C.TXT_TOP, C.TXT_BOT, 'center', .55, 15);
           goldRule(292, 788, 484, 2);
-          gradText('FedEx Style  •  ' + D.fa(D.seasonYear), W / 2, 528, '500', 25, '#f4da82', '#c4a040', 'center', .40, 9);
 
           /* ═══ نوار اطلاعات فصل — فضای خالی بالای سکو را پر می‌کند ═══ */
           try {
@@ -1026,24 +1033,17 @@ const sp = $('#st-podium');
             const AP = (window.APP && APP.state) ? (APP.state().A || {}) : {};
             const held = AP.MATCHES_HELD || 0;
             const act  = (AP.LB && AP.LB.length) || top3.filter(Boolean).length;
-            /* MEDALS_V1 — روی canvas رشتهٔ HTML معنا ندارد؛ جام را با تصویر می‌کشیم */
+            /* نوار بدون آیکن/ایموجی — فقط عدد و برچسب، به ترتیب RTL
+               (آیتم اول سمت راست). عدد بزرگ‌تر تا جای خالی آیکن‌ها حس نشود. */
             const itemsF = [
-              ['🏌️', 'مسابقهٔ فصل', D.faNum(held, 0), false],
-              ['👥', 'بازیکن فعال', D.faNum(act, 0), false],
-              ['',     'سکوی برتر',  D.fa(top3.filter(Boolean).length), true]
+              ['مسابقهٔ فصل', D.faNum(held, 0)],
+              ['بازیکن فعال', D.faNum(act, 0)],
+              ['سکوی برتر',  D.fa(top3.filter(Boolean).length)]
             ];
             itemsF.forEach((it, k) => {
-              const cxk = SX0 + (SX1 - SX0) * (0.17 + k * 0.33);
-              let drewImg = false;
-              if (it[3]){
-                try { drewImg = PC_MEDALS.paintTrophy(c, 1, cxk, SY0 + 52, 46, { shadow:false }) !== false; } catch (e) { drewImg = false; }
-              }
-              if (!drewImg){
-                try { F('400', 34); c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(it[0], cxk, SY0 + 46); }
-                catch (e) { txt(it[0], cxk, SY0 + 44, '400', 30, '#f0e8d6'); }
-              }
-              gradText(it[2], cxk, SY0 + 84, '900', 32, C.TXT_TOP, C.TXT_BOT, 'center', .35, 8);
-              txt(it[1], cxk, SY0 + 108, '500', 18, '#b9a97f', 'center');
+              const cxk = SX0 + (SX1 - SX0) * (0.83 - k * 0.33);
+              gradText(it[1], cxk, SY0 + 72, '900', 40, C.TXT_TOP, C.TXT_BOT, 'center', .35, 9);
+              txt(it[0], cxk, SY0 + 102, '500', 19, '#b9a97f', 'center');
             });
           } catch (e) {}
 
@@ -1132,7 +1132,8 @@ const sp = $('#st-podium');
 
               /* MEDALS_V1 — مدال سه‌بعدی واقعی (assets/medal_*.webp) جای دایرهٔ رسم‌شده.
                  اگر تصویر آماده نباشد، paint خودش ایموجی را می‌کشد. */
-              const my = ay - ar - 44;
+              /* فاصلهٔ کافی از آواتار تا مدال به عکس نچسبد */
+              const my = ay - ar - 64;
               try { PC_MEDALS.paint(c, r.rank, cx, my, 84, { shadow: true }); }
               catch (e) { gradText(medalIcon[i], cx, my + 12, '900', 30, C.TXT_TOP, C.TXT_BOT, 'center', 0, 0); }
 

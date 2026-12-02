@@ -154,7 +154,7 @@
   };
  }
  /* موتور رندر — همان کد پنل */
- function igStory(btn,fname,paint){
+ function igStory(btn,fname,paint,bgSrc){
   const old=btn?btn.innerHTML:'';
   const finish=()=>{if(btn){btn.disabled=false;btn.innerHTML=old;}};
   if(btn){btn.disabled=true;btn.innerHTML='⏳ در حال ساخت…';}
@@ -232,7 +232,8 @@
   try{
    const bgi=new Image();
    bgi.onload=()=>{bgImg=bgi;bgReady=true;};
-   bgi.src='assets/story_bg.webp';
+   /* هر استوری می‌تواند بک اختصاصی خودش را بدهد؛ پیش‌فرض همان بک تقویم */
+   bgi.src=bgSrc||'assets/story_bg.webp';
   }catch(e){}
   const afterLogo=()=>{
    /* STORY_HEADER_V13 — همان هدر تقویم/سکو: هالهٔ طلایی + حلقه + طلای سه‌سطحی */
@@ -283,6 +284,8 @@
     نوار اطلاعات فصل، پله‌های مات+شیشه، مدال برند، امتیاز بزرگ، سه ستون آمار.
     تفاوت عمدی فقط در منبع داده است (snapshot منتشرشده) نه در طراحی. */
  function podiumStory(btn,d,top){
+  /* PODIUM_BG_V7 — بک اختصاصی سکوی قهرمانی (شب فینال فصل).
+     بک تقویم دست‌نخورده می‌ماند؛ استوری تقویم bgSrc نمی‌دهد. */
   igStory(btn,'استوری-سکوی-قهرمانی.png',({W,H,GOLD,GL,FG,MUT,F,rrect,txt,c})=>{
    const V13=window.STORY_V13;
    const C={LINE:'#fff596',LINE2:'#facd52',RULE:'#e2b834',TXT_TOP:'#fce89e',TXT_BOT:'#ccac52',CREAM:'#f0e8d6'};
@@ -318,16 +321,48 @@
     c.fillStyle=C.RULE;c.fillRect(x0,y,x1-x0,th);
    };
 
-   /* ── عنوان ── */
-   gradText('سکوی قهرمانی فصل',W/2,452,'800',42,C.TXT_TOP,C.TXT_BOT,'center',.55,15);
+   /* ═══ PODIUM_LIGHTS_V2 — فقط نورِ نشسته روی کارت‌ها ═══
+      پرتوها و جام بخشی از بک v7 هستند؛ اینجا تنها بازتاب نور روی سطح هر
+      کادر اضافه می‌شود تا کارت‌ها «زیر نورافکن» دیده شوند. */
+   /* نور نشسته روی بالای یک کارت: هایلایت لبه + افت روشنایی روی وجه */
+   const lightCardTop=(x,by,cw,a)=>{
+    try{c.save();c.globalCompositeOperation='lighter';
+      /* هایلایت لبهٔ بالایی */
+      const eg=c.createLinearGradient(0,by-6,0,by+26);
+      eg.addColorStop(0,'rgba(255,238,190,'+(a*1.1)+')');
+      eg.addColorStop(1,'rgba(255,238,190,0)');
+      c.fillStyle=eg;
+      c.fillRect(x+14,by-6,cw-28,32);
+      /* نور پخش‌شده روی وجه کارت */
+      const fg=c.createRadialGradient(x+cw/2,by,10,x+cw/2,by,cw*.95);
+      fg.addColorStop(0,'rgba(255,232,170,'+(a*.62)+')');
+      fg.addColorStop(.55,'rgba(245,205,120,'+(a*.20)+')');
+      fg.addColorStop(1,'rgba(226,184,52,0)');
+      c.fillStyle=fg;
+      c.fillRect(x,by,cw,260);
+      c.restore();
+    }catch(e){try{c.restore();}catch(e2){}}
+   };
+
+   /* ── عنوان ── «سکوی قهرمانی فصل ۱۴۰۵» در یک عبارت پیوسته با جهت RTL.
+      قبلاً عرض متن سمت چپ محاسبه می‌شد و سال به ابتدای جمله می‌پرید؛ حالا
+      کل رشته یکجا و راست‌چین کشیده می‌شود تا سال درست بعد از «فصل» بنشیند.
+      خط زیرین («FedEx Style • ۱۴۰۵») حذف شده است. ── */
+   const YEAR=fa(d.seasonYear||1405);
+   const TITLE='سکوی قهرمانی فصل';
    try{
-     F('800',42);
-     const tw=c.measureText('سکوی قهرمانی فصل').width||420;
-     const gx=W/2+tw/2+40;
-     if(gx<W-70)PC_MEDALS.paintTrophy(c,1,gx,436,62,{shadow:true});
+     /* جام سمت راستِ عبارت (شروع خواندن در RTL) با فاصلهٔ کافی */
+     try{
+       F('800',42);
+       const twAll=c.measureText(TITLE+'\u2009'+YEAR).width||480;
+       const gx=(W+twAll)/2+46;
+       if(gx<W-34)PC_MEDALS.paintTrophy(c,1,gx,436,62,{shadow:true});
+     }catch(e){}
+     /* فاصلهٔ کم بین «فصل» و سال تا یک عبارت پیوسته دیده شود؛ اعداد فارسی
+        داخل gradText با LRI/PDI ایزوله می‌شوند و فاصلهٔ اضافه نمی‌سازند. */
+     gradText(TITLE+'\u2009'+YEAR,W/2,452,'800',42,C.TXT_TOP,C.TXT_BOT,'center',.55,15);
    }catch(e){}
    goldRule(292,788,484,2);
-   gradText('FedEx Style  •  '+fa(d.seasonYear||1405),W/2,528,'500',25,'#f4da82','#c4a040','center',.40,9);
 
    /* ── نوار اطلاعات فصل ── */
    try{
@@ -335,21 +370,19 @@
      glassBox(SX0,SY0,SX1,SY1,26);
      const held=+d.matchesHeld||0;
      const act=+d.playersActive||0;
+     /* نوار اطلاعات بدون هیچ آیکن/ایموجی — فقط عدد و برچسب (به‌درخواست).
+        عدد کمی بزرگ‌تر و بالاتر نشست تا جای خالی آیکن‌ها حس نشود. */
      const itemsF=[
-       ['🏌️','مسابقهٔ فصل',fa(held),false],
-       ['👥','بازیکن فعال',fa(act),false],
-       ['','سکوی برتر',fa(top.filter(Boolean).length),true]
+       ['مسابقهٔ فصل',fa(held)],
+       ['بازیکن فعال',fa(act)],
+       ['سکوی برتر',fa(top.filter(Boolean).length)]
      ];
+     /* RTL: آیتم اول (مسابقهٔ فصل) باید سمت راست نوار باشد و آیتم آخر چپ.
+        قبلاً از چپ چیده می‌شد و ترتیب خواندن فارسی را می‌شکست. */
      itemsF.forEach((it,k)=>{
-       const cxk=SX0+(SX1-SX0)*(0.17+k*0.33);
-       let drewImg=false;
-       if(it[3]){try{drewImg=PC_MEDALS.paintTrophy(c,1,cxk,SY0+52,46,{shadow:false})!==false;}catch(e){drewImg=false;}}
-       if(!drewImg){
-         try{F('400',34);c.textAlign='center';c.fillStyle='#fff';c.fillText(it[0],cxk,SY0+46);}
-         catch(e){txt(it[0],cxk,SY0+44,'400',30,'#f0e8d6');}
-       }
-       gradText(it[2],cxk,SY0+84,'900',32,C.TXT_TOP,C.TXT_BOT,'center',.35,8);
-       txt(it[1],cxk,SY0+108,'500',18,'#b9a97f','center');
+       const cxk=SX0+(SX1-SX0)*(0.83-k*0.33);
+       gradText(it[1],cxk,SY0+72,'900',40,C.TXT_TOP,C.TXT_BOT,'center',.35,9);
+       txt(it[0],cxk,SY0+102,'500',19,'#b9a97f','center');
      });
    }catch(e){}
 
@@ -361,6 +394,8 @@
    const medalCol=[['#f0c49a','#c67b3a','#8a4e1c'],['#ffe38a','#d4af37','#8c6e1d'],['#f4f7fb','#b8c2cc','#7d8792']];
    const medalIcon=[3,1,2];
 
+   /* PODIUM_LIGHTS_V2 — بک v7 خودش پرتو و جام را دارد، پس اینجا پرتوی تازه
+      رسم نمی‌کنیم. فقط نوری که واقعاً روی هر کارت می‌نشیند اضافه می‌شود. */
    return Promise.all(visual.map((r,i)=>new Promise(res=>{
      if(!r){res(null);return;}
      const im=new Image();
@@ -378,12 +413,18 @@
        const bh=HTS[i];
        const by=FLOOR-bh;
        /* بدنهٔ مات، بعد شیشه رویش */
+       /* بدنهٔ مات با آلفای کم — نور پرتوها از پشتش رد می‌شود و مثل شیشهٔ
+          دودی واقعی دیده می‌شود، نه یک صفحهٔ کدر. */
        try{
          const solid=c.createLinearGradient(0,by,0,FLOOR);
-         solid.addColorStop(0,'#0b2418');solid.addColorStop(.55,'#071a11');solid.addColorStop(1,'#040f09');
+         solid.addColorStop(0,'rgba(11,36,24,.80)');
+         solid.addColorStop(.55,'rgba(7,26,17,.86)');
+         solid.addColorStop(1,'rgba(4,15,9,.92)');
          rrect(x,by,cw,bh,24);c.fillStyle=solid;c.fill();
-       }catch(e){rrect(x,by,cw,bh,24);c.fillStyle='#06170e';c.fill();}
+       }catch(e){rrect(x,by,cw,bh,24);c.fillStyle='rgba(6,23,14,.88)';c.fill();}
        glassBox(x,by,x+cw,FLOOR,24);
+       /* ═══ نور روی همین کارت ═══ — کارت وسط زیر نورافکن مرکزی روشن‌تر است */
+       lightCardTop(x,by,cw, i===1?0.55:0.34);
        /* ته‌رنگ رتبه */
        try{
          c.save();rrect(x,by,cw,bh,24);c.clip();
@@ -426,8 +467,9 @@
        }
        c.beginPath();c.arc(cx,ay,ar+5,0,7);c.strokeStyle=ring;c.lineWidth=5;c.stroke();
 
-       /* مدال برند */
-       const my=ay-ar-44;
+       /* مدال برند — با فاصلهٔ کافی از آواتار؛ قبلاً فقط ۲px فاصله داشت
+          و به عکس چسبیده دیده می‌شد. */
+       const my=ay-ar-64;
        try{PC_MEDALS.paint(c,r.rank,cx,my,84,{shadow:true});}
        catch(e){gradText(medalIcon[i],cx,my+12,'900',30,C.TXT_TOP,C.TXT_BOT,'center',0,0);}
 
@@ -473,7 +515,7 @@
        }catch(e){try{c.restore();}catch(e2){}}
      });
    });
-  });
+  }, 'assets/podium_bg_v7.webp');
  }
  function wireStory(root,d,top){
   const b=root.querySelector('#pc-story-btn');

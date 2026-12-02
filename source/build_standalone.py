@@ -27,6 +27,7 @@ SIZES = {
     'open_hole.webp':    (1100, 82),
     'story_bg.webp':    (1080, 86),   # STORY_DESIGN_V13 — پس‌زمینهٔ استوری (تقویم)
     'podium_bg_v7.webp':(1080, 88),   # PODIUM_BG_V7 — شب فینال با جام و پرتوهای پخته
+    'results_bg_v1.webp':(1080, 86),  # RESULTS_BG_V1 — گرین زیر نورافکن مسابقه
     # EV_THUMB_V1 — تصویر اختصاصی هر نوع رویداد در دایرهٔ کارت «رویداد بعدی»
     'ev_training.webp': (420, 82), 'ev_match.webp': (420, 82),
     'ev_class.webp':    (420, 82), 'ev_trophy.webp': (420, 82),

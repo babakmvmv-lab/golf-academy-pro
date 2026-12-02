@@ -4803,7 +4803,15 @@
         const bgi = new Image();
         bgi.onload = () => { bgPic = bgi; bgSettled = true; start(); };
         bgi.onerror = () => { bgSettled = true; start(); };
-        bgi.src = 'assets/story_bg.webp';   /* literal — build آن را data-URI می‌کند */
+        /* RESULTS_BG_V1 — استوری نتایج بک اختصاصی «گرین زیر نورافکن مسابقه»
+           می‌گیرد؛ بک تقویم و سکو دست‌نخورده می‌مانند. با fallback به بک
+           عمومی اگر فایل موجود نبود. */
+        bgi.onerror = () => {
+          if (bgi.dataset.fb === '1'){ bgSettled = true; return; }
+          bgi.dataset.fb = '1';
+          bgi.src = 'assets/story_bg.webp';
+        };
+        bgi.src = 'assets/results_bg_v1.webp';
         /* محافظ: اگر هیچ‌کدام در ۱.۵ ثانیه نیامد، با گرادیان V13 ادامه بده */
         setTimeout(() => {
           if (!started){ logoSettled = true; bgSettled = true; start(); }

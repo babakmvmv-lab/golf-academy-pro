@@ -4894,9 +4894,25 @@
     const diffTxt = (d, x, y, size) => {
       const s2 = d === 0 ? 'E' : (d > 0 ? '+' : '−') + fa(Math.abs(d));
       const col = d < 0 ? '#7ee8b8' : d > 0 ? '#ffb0b0' : MUT;
+      c.save();
       c.fillStyle = col; F(700, size);
-      c.textAlign = 'center'; c.direction = 'ltr';
+      /* DIFF_LTR — جهت روی خودِ context هم ست می‌شود، وگرنه fillText ارثیِ rtl
+         از txt() نماد را به انتهای رشته می‌برد («۱−»). */
+      try { c.direction = 'ltr'; } catch (e) {}
+      c.textAlign = 'center';
       c.fillText(s2, x, y);
+      c.restore();
+    };
+    /* PLACE_LTR — چیدمان دستیِ «علامت · میدان» در ستون ± :
+       canvas با direction=rtl نقطه‌گذاری را جابه‌جا می‌کند، پس دو تکه را
+       جدا و با اندازه‌گیری عرض می‌کشیم تا همیشه «−۱ · ۱/۹» باشد. */
+    const placeLtr = (aTxt, aCol, aSize, bTxt, bCol, bSize, rightX, y, aW, bW) => {
+      c.save();
+      try { c.direction = 'ltr'; } catch (e) {}
+      c.textAlign = 'right';
+      F(700, aSize); c.fillStyle = aCol; c.fillText(aTxt, rightX, y);
+      F(600, bSize); c.fillStyle = bCol; c.fillText(bTxt, rightX + aW + 6, y);
+      c.restore();
     };
     /* FIT — کوچک‌کردن فونت تا در عرض داده‌شده جا شود */
     const fitPx = (s2, maxW, px, w2) => {
@@ -5003,18 +5019,25 @@
         if (medal) txt(medal, W - 96, yy, 700, fs, GL);
         else txt(fa(r.rank), W - 96, yy, 700, fs, FG);
         nameTxt(r.name, W - 300, yy, 380, fs, r.rank <= 3 ? '#ffffff' : FG);
-        /* PARTIAL_MARK — «حتی یک نفر در یک میدان»: اگر کارت ناقص است، همان‌جا
-           تعداد میدان‌های ثبت‌شده را کنار نام نشان بده تا عدد گمراه‌کننده نباشد. */
-        const needN = dt.holeIds.length;
-        if (r.nH < needN){
-          const tag = fa(r.nH) + '/' + fa(needN);
-          c.fillStyle = 'rgba(212,175,55,.9)';
-          F(600, Math.max(14, fs - 12));
-          c.textAlign = 'left'; c.direction = 'ltr';
-          c.fillText(tag, 92, yy - 2);
-        }
         txt(fa(r.total), 300, yy, 800, fs, GL);
-        diffTxt(r.diff, 108, yy, Math.max(18, fs - 4));
+        /* ستون ± : «−۱ · ۱/۹» با چیدمان دستی LTR — بدون برخورد و بدون جابه‌جایی علامت.
+           PARTIAL_MARK: اگر کارت ناقص است، میدان‌های ثبت‌شده هم همان‌جا می‌آید. */
+        const needN = dt.holeIds.length;
+        const dSize = Math.max(18, fs - 4);
+        const signTxt = r.diff === 0 ? 'E' : (r.diff > 0 ? '+' : '−') + fa(Math.abs(r.diff));
+        const signCol = r.diff < 0 ? '#7ee8b8' : r.diff > 0 ? '#ffb0b0' : MUT;
+        if (r.nH < needN){
+          c.save(); try { c.direction = 'ltr'; } catch (e) {}
+          F(700, dSize); c.fillStyle = signCol; c.textAlign = 'left'; c.fillText(signTxt, 62, yy);
+          const sw = c.measureText(signTxt).width;
+          F(600, Math.max(13, fs - 13)); c.fillStyle = 'rgba(212,175,55,.85)';
+          c.fillText('· ' + fa(r.nH) + '/' + fa(needN), 62 + sw + 6, yy);
+          c.restore();
+        } else {
+          c.save(); try { c.direction = 'ltr'; } catch (e) {}
+          F(700, dSize); c.fillStyle = signCol; c.textAlign = 'left'; c.fillText(signTxt, 62, yy);
+          c.restore();
+        }
         yy += rowH;
       });
 

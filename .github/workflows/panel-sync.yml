@@ -38,7 +38,11 @@ jobs:
         run: |
           set -e
           [ -n "$TOKEN" ] || { echo "PANEL_SYNC_TOKEN is missing"; exit 1; }
-          rm -rf /tmp/gap && git clone --depth 1 "https://x-access-token:$TOKEN@github.com/babakmvmv-lab/golf-academy-panel.git" /tmp/gap
+          # actions/checkout یک http.extraheader (توکن خودش) در این ریپو می‌گذارد که
+          # روی همهٔ URLهای github.com اعمال می‌شود و توکن ما را بی‌اثر می‌کند.
+          git config --local --unset-all http.https://github.com/.extraheader >/dev/null 2>&1 || true
+          git config --local --unset-all "http.https://github.com/.extraheader" >/dev/null 2>&1 || true
+          git clone --depth 1 "https://x-access-token:$TOKEN@github.com/babakmvmv-lab/golf-academy-panel.git" /tmp/gap
           cp source/GolfAcademy_PRO.html /tmp/gap/index.html
           python3 /tmp/gap/members-only/inject.py /tmp/gap/index.html
           grep -q 'PUTT_MEMBERS_ONLY:BEGIN' /tmp/gap/index.html

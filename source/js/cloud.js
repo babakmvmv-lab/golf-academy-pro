@@ -1719,6 +1719,9 @@
       return out;
     },
     nowIso: function () { return new Date(serverNow()).toISOString(); },
+    /* نوشتنِ مشتق (مثل بذر گرفتن از کارت‌های ثبت‌نهایی) نباید «تغییر کاربر» حساب شود
+       و نباید پیام «اجازهٔ ذخیره ندارید» بدهد: داده از قبل در ابر است. */
+    silentWrite: function (fn) { applying = true; try { return fn(); } finally { applying = false; } },
     mergeCardsLocal: function () {
       var S = scoreMerge(); if (!S) return null;
       var raw = ls().getItem('ga_scorecards'); var local = [];

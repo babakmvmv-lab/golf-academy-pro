@@ -5532,9 +5532,13 @@
     if (_dA[t[0]].__meta.name && _dA[t[0]].__meta.name !== t[1]){ _dA[t[0]] = { __meta: {} }; }
     _dA[t[0]].__meta.name = t[1];
     if (!_dA[t[0]].__meta.startedAt){ _dA[t[0]].__meta.startedAt = new Date().toISOString(); }
-    /* CARD_TO_DRAFT_V1 — اعداد ثبت‌نهایی‌شده هم داخل ویزارد دیده شوند */
-    try { seedDraftFromCards(t, _dA); } catch(e){ console.error('CARD_TO_DRAFT_FAIL', e); }
-    scDraftSave(_dA);
+    /* CARD_TO_DRAFT_V1 — اعداد ثبت‌نهایی‌شده هم داخل ویزارد دیده شوند.
+       این نوشتن «مشتق» است (منبعش همان کارت‌های ابری است)، پس بی‌صدا انجام می‌شود:
+       نه صف ارسال می‌سازد و نه پیام «اجازهٔ ذخیره ندارید» می‌دهد. */
+    try {
+      const _seed = () => { seedDraftFromCards(t, _dA); scDraftSave(_dA); };
+      if (window.GA_CLOUD && GA_CLOUD.silentWrite) GA_CLOUD.silentWrite(_seed); else _seed();
+    } catch(e){ console.error('CARD_TO_DRAFT_FAIL', e); }
     let w = $('#score-wizard');
     if (!w){
       w = document.createElement('div');

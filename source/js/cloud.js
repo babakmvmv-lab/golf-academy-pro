@@ -840,8 +840,11 @@
                     applied++;
                   }
                   ts[r.k] = r.updated_at;
-                  /* نسخهٔ ابری کارت داشت که این دستگاه نداشت ⇒ ابر باید نسخهٔ کامل را بگیرد */
-                  if (authorized && !upCards.same && canWrite(r.k) && !d[r.k]) {
+                  /* اگر محلی و ابری یکی نیستند (در هر جهت) نسخهٔ کامل باید به ابر برود؛
+                     این مسیر، اعدادِ واردشده پیش از ورودِ مدیر را هم خودکار می‌فرستد. */
+                  var sameLR = false;
+                  try { sameLR = JSON.stringify(scoreMerge().sortObj(upCards.local)) === JSON.stringify(scoreMerge().sortObj(upCards.remote)); } catch (e) {}
+                  if (authorized && !sameLR && canWrite(r.k) && !d[r.k]) {
                     d[r.k] = localStamp();
                   }
                   noteSynced(r.k, upCards.raw);
@@ -857,7 +860,7 @@
                    نمی‌شود فهمید ابر چه داشت. */
                 var remoteDraftRaw = null;
                 try { remoteDraftRaw = JSON.stringify(typeof r.v === 'string' ? JSON.parse(r.v) : r.v); } catch (e) {}
-                var upDraft = unionScoreDraft(r.v, { markDirty: false });
+                var upDraft = unionScoreDraft(r.v, { markDirty: false, prefer: localDirty ? 'local' : 'remote' });
                 if (upDraft) {
                   var curDraftRaw = L.getItem('ga_score_draft');
                   if (upDraft.raw !== curDraftRaw) {
@@ -865,7 +868,14 @@
                     applied++;
                   }
                   ts[r.k] = r.updated_at;
-                  if (authorized && remoteDraftRaw !== upDraft.raw && canWrite(r.k) && !d[r.k]) d[r.k] = localStamp();
+                  var sameDR = false;
+                  try {
+                    var SL = scoreMerge();
+                    var lv0 = JSON.parse(L.getItem('ga_score_draft') || '{}');
+                    var rv0 = JSON.parse(remoteDraftRaw || '{}');
+                    sameDR = JSON.stringify(SL.sortObj(lv0)) === JSON.stringify(SL.sortObj(rv0));
+                  } catch (e) {}
+                  if (authorized && !sameDR && canWrite(r.k) && !d[r.k]) d[r.k] = localStamp();
                   noteSynced(r.k, upDraft.raw);
                   draftPulledAt = new Date().toISOString();
                   return;
@@ -1078,6 +1088,7 @@
      دست‌نخورده نگه می‌داشت یا جایگزین می‌کرد؛ حالا ادغام می‌شود تا روز ۱ و ۲
      که روی دو دستگاه وارد شده‌اند هر دو بمانند. */
   function unionScoreDraft(remoteVal, opts) {
+    var prefer = (opts && opts.prefer) || 'remote';
     var S = scoreMerge();
     var rawLocal = ls().getItem('ga_score_draft');
     if (!S) return null;
@@ -1088,7 +1099,9 @@
     if (!remote || typeof remote !== 'object' || Array.isArray(remote)) remote = {};
     /* رکورد پیش‌نویسِ مسابقه‌ای که در این دستگاه هست ولی در ابر نیست باید بماند؛
        با ادغام دوطرفه این تضمین می‌شود. */
-    var merged = S.mergeDraft(local, remote, resultsTombMap());
+    /* prefer='local' ⇒ ویرایشِ همین دستگاه برنده است (هنگام ارسال/صفِ ارسال‌نشده)
+       prefer='remote' ⇒ نسخهٔ ابر برنده است (هنگام کشیدنِ عادی) */
+    var merged = S.mergeDraft(local, remote, resultsTombMap(), prefer === 'local' ? 'cur' : 'inc');
     var raw = JSON.stringify(merged);
     var dirty = raw !== rawLocal;
     if (dirty && opts && opts.markDirty && canWrite('ga_score_draft')) {

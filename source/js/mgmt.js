@@ -5652,6 +5652,33 @@
         }
       });
     }
+    /* SCORE_NEEDS_SYNC_V1 — اگر عددی وارد شد و اجازهٔ ارسال نبود (مدیر وارد نشده)،
+       دور ریخته نمی‌شود: در ga_score_needsync نگه داشته می‌شود و هر بار وضعیت ابر
+       عوض شد (ورود، آنلاین شدن، pull) دوباره صف می‌شود. */
+    function noteNeedsSync(keys){
+      try {
+        const cur = JSON.parse(localStorage.getItem('ga_score_needsync') || '{}');
+        (keys || []).forEach(k => { cur[k] = new Date().toISOString(); });
+        localStorage.setItem('ga_score_needsync', JSON.stringify(cur));
+      } catch(e){}
+      try { window.dispatchEvent(new CustomEvent('ga-score-needsync')); } catch(e){}
+    }
+    function flushNeedsSync(){
+      try {
+        const cur = JSON.parse(localStorage.getItem('ga_score_needsync') || '{}');
+        const keys = Object.keys(cur);
+        if (!keys.length) return;
+        if (!window.GA_CLOUD || !GA_CLOUD.canWrite || !GA_CLOUD.canWrite('ga_score_draft')) return;
+        keys.forEach(k => { try { GA_CLOUD.push('score-retry:' + k); } catch(e){} });
+        localStorage.setItem('ga_score_needsync', '{}');
+      } catch(e){}
+    }
+    window.addEventListener('ga-score-saved', () => {});   /* قلاب آینده */
+    if (!openScoreWizard._syncHooked){
+      openScoreWizard._syncHooked = true;
+      ['ga-cloud-applied', 'ga-score-needsync', 'online'].forEach(ev =>
+        window.addEventListener(ev, () => { try { flushNeedsSync(); } catch(e){} }));
+    }
     function savePid(pid, obj){
       const d = draftAllLoad();     /* همان نسخهٔ زنده */
       if (!d[t[0]]) d[t[0]] = {};
@@ -5711,6 +5738,9 @@
       try {
         if (!window.GA_CLOUD || typeof GA_CLOUD.status !== 'function') return '';
         const st = GA_CLOUD.status();
+        let need = 0;
+        try { need = Object.keys(JSON.parse(localStorage.getItem('ga_score_needsync') || '{}')).length; } catch(e){}
+        if (need) return `<span class="chip" style="font-size:9.5px;background:rgba(230,126,34,.14);color:#ffcf8a" title="عدد روی همین دستگاه ذخیره شده و به‌محض ورود مدیر/اتصال، خودکار به ابر می‌رود">🔒 ذخیرهٔ محلی — در انتظار اجازهٔ ارسال</span>`;
         if (st.scorePending) return `<span class="chip gold" style="font-size:9.5px" title="در حال ارسال به ابر">⏳ ${D.fa(st.pending)} در صف ارسال</span>`;
         if (st.cards) return `<span class="chip green" style="font-size:9.5px" title="آخرین وضعیت همگام‌سازی">☁️ ${D.fa(st.cards)} کارت در ابر</span>`;
         if (st.err) return `<span class="chip" style="font-size:9.5px;background:rgba(229,57,53,.12);color:#ffb0b0" title="${esc(st.err)}">⚠️ ارسال نشد</span>`;
@@ -5833,6 +5863,11 @@
         const fz = $('#sw-finalize');
         if (fz) fz.addEventListener('click', () => {
           scFinalize(t, state.pid, multi ? dayIdx : null);
+          try {
+            const canSend2 = !!(window.GA_CLOUD && GA_CLOUD.push && (!GA_CLOUD.canWrite || GA_CLOUD.canWrite('ga_scorecards')));
+            if (canSend2) GA_CLOUD.push('score-final');
+            else noteNeedsSync(['ga_scorecards', 'ga_score_draft']);
+          } catch(e){}
           APP.toast(`کارت «${esc((playersOf().find(x => x.pid === state.pid) || {}).name || '')}»${multi ? ' — ' + esc(daysDef[dayIdx].label) : ''} ثبت نهایی شد ✅`, 'green');
           const ended = scAutoFinalize(t); /* همهٔ کارت‌ها نهایی شد → مسابقه پایان یافته */
           const doShow = () => tourReport(t, () => render());
@@ -5869,7 +5904,9 @@
           /* SCORE_PUSH_NOW_V1 — هر عددی که وارد می‌شود، بی‌درنگ به ابر می‌رود
              (نه فقط در حافظهٔ مرورگر/گوشی). clamp: ارسال دسته‌ای در پس‌زمینه ادامه دارد. */
           try {
-            if (window.GA_CLOUD && GA_CLOUD.push) GA_CLOUD.push('score-now');
+            const canSend = !!(window.GA_CLOUD && GA_CLOUD.push && (!GA_CLOUD.canWrite || GA_CLOUD.canWrite('ga_score_draft')));
+            if (canSend) GA_CLOUD.push('score-now');
+            else noteNeedsSync(['ga_score_draft']);
             window.dispatchEvent(new CustomEvent('ga-score-saved', { detail: { tour: t[0], pid: state.pid, hole: state.hole } }));
           } catch(e){}
           APP.toast(`${holeName(state.hole)} ثبت شد ✓`, 'green');

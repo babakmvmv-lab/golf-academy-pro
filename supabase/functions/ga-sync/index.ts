@@ -1,4 +1,4 @@
-// ga-sync — دروازهٔ امن نوشتن به دیتابیس پات کلاب (Supabase Edge Function) — نسخهٔ ۱۸ (CARD_UNION_V1: کارت‌های امتیاز اجتماعی ادغام می‌شوند؛ هیچ کارتی با رونویسی گم نمی‌شود)
+// ga-sync — دروازهٔ امن نوشتن به دیتابیس پات کلاب (Supabase Edge Function) — نسخهٔ ۱۹ (CARD_UNION_V1: کارت‌های امتیاز اجتماعی ادغام می‌شوند؛ هیچ کارتی با رونویسی گم نمی‌شود)
 // نوشتن فقط از اینجا: با کلید مخفی service_role که فقط روی سرور است، نه مرورگر کاربر.
 // هویت: JWT کاربر Supabase Auth در هدر Authorization.
 //   • مدیر (adminpanel_access owner/admin یا ga_accounts.role=admin): همهٔ کلیدهای ga_*
@@ -305,7 +305,7 @@ function mergeCards(cur: any, inc: any, tombKeys: Record<string, number>, nowIso
   (Array.isArray(inc) ? inc : []).forEach(put);
   return keys.map((k) => map[k]).sort(_cardOrder).map((c) => _sortObj(c));
 }
-function _mergeDraftRec(a: any, b: any): any {
+function _mergeDraftRec(a: any, b: any, prefer?: string): any {
   a = _isObj2(a) ? a : {}; b = _isObj2(b) ? b : {};
   const out: any = Object.assign({}, a, b);
   if (_isObj2(a.days) || _isObj2(b.days)) {
@@ -316,15 +316,18 @@ function _mergeDraftRec(a: any, b: any): any {
     Object.keys(dk).forEach((d) => {
       const ad = _isObj2(a.days) && _isObj2(a.days[d]) ? a.days[d] : {};
       const bd = _isObj2(b.days) && _isObj2(b.days[d]) ? b.days[d] : {};
-      const holes = Object.assign({}, _isObj2(ad.holes) ? ad.holes : {}, _isObj2(bd.holes) ? bd.holes : {});
-      out.days[d] = _sortObj(Object.assign({}, ad, bd, { holes }));
+      const ah = _isObj2(ad.holes) ? ad.holes : {}, bh = _isObj2(bd.holes) ? bd.holes : {};
+      /* prefer="cur" ⇒ ویرایشِ ارسال‌کننده برنده است؛ پیش‌فرض ⇒ نسخهٔ موجود ابر برنده */
+      const holes = prefer === "cur" ? Object.assign({}, bh, ah) : Object.assign({}, ah, bh);
+      out.days[d] = _sortObj(prefer === "cur" ? Object.assign({}, bd, ad, { holes }) : Object.assign({}, ad, bd, { holes }));
     });
   }
-  out.holes = _sortObj(Object.assign({}, _isObj2(a.holes) ? a.holes : {}, _isObj2(b.holes) ? b.holes : {}));
+  const ah0 = _isObj2(a.holes) ? a.holes : {}, bh0 = _isObj2(b.holes) ? b.holes : {};
+  out.holes = _sortObj(prefer === "cur" ? Object.assign({}, bh0, ah0) : Object.assign({}, ah0, bh0));
   out.finalDays = _sortObj(Object.assign({}, _isObj2(a.finalDays) ? a.finalDays : {}, _isObj2(b.finalDays) ? b.finalDays : {}));
   return out;
 }
-function mergeDraftUnion(cur: any, inc: any, tombKeys?: Record<string, number>): any {
+function mergeDraftUnion(cur: any, inc: any, tombKeys?: Record<string, number>, prefer?: string): any {
   const a = _isObj2(cur) ? cur : {}, b = _isObj2(inc) ? inc : {}, tomb = tombKeys || {};
   const out: any = {}, tids: Record<string, number> = {};
   Object.keys(a).forEach((t) => { tids[t] = 1; });
@@ -339,7 +342,7 @@ function mergeDraftUnion(cur: any, inc: any, tombKeys?: Record<string, number>):
     const rec: any = {};
     Object.keys(ids).sort(_pidOrder).forEach((pid) => {
       if (pid === "__meta") { rec.__meta = _sortObj(Object.assign({}, na.__meta || {}, nb.__meta || {})); return; }
-      rec[pid] = _sortObj(_mergeDraftRec(na[pid], nb[pid]));
+      rec[pid] = _sortObj(_mergeDraftRec(na[pid], nb[pid], prefer));
     });
     out[tid] = rec;
   });
@@ -566,7 +569,9 @@ Deno.serve(async (req) => {
             r.v = mergeByTour(current[r.k], r.v, resTomb);
           } else if (r.k === "ga_score_draft") {
             /* DRAFT_DAY_MERGE_V1 — روزهای واردشده روی دستگاه‌های مختلف یکدیگر را پاک نکنند */
-            r.v = mergeDraftUnion(current[r.k], r.v, resTomb);
+            /* prefer="cur": پیش‌نویسِ ارسال‌کننده در تضاد همان حفره برنده است
+               (عدد تازه‌ای که مدیر همین حالا وارد کرده نباید با مقدار قدیمی ابر بازنویسی شود) */
+            r.v = mergeDraftUnion(current[r.k], r.v, resTomb, "cur");
           } else if (r.k === "ga_scorecards") {
             /* CARD_UNION_V1 — کارت‌های ثبت‌نهایی اجتماعی (کلید: مسابقه|بازیکن|روز) */
             r.v = mergeCards(current[r.k], r.v, resTomb, nowIso);

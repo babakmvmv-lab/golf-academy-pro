@@ -120,7 +120,9 @@
 
   /* ادغام دو رکورد پیش‌نویس یک مسابقه: بازیکن → روز → حفره.
      هیچ روز/حفره‌ای پاک نمی‌شود و نتیجه با ترتیب قطعی برمی‌گردد. */
-  function mergeRec2(a, b) {
+  function mergeRec2(a, b, prefer) {
+    var first = prefer === 'cur' ? a : b;   /* نسخه‌ای که در تضاد برنده است */
+    var second = prefer === 'cur' ? b : a;
     var out = Object.assign({}, a, b);
     if (isObj(a.days) || isObj(b.days)) {
       out.days = {};
@@ -130,15 +132,19 @@
       Object.keys(dayKeys).forEach(function (d) {
         var ad = isObj(a.days) && isObj(a.days[d]) ? a.days[d] : {};
         var bd = isObj(b.days) && isObj(b.days[d]) ? b.days[d] : {};
-        var holes = Object.assign({}, isObj(ad.holes) ? ad.holes : {}, isObj(bd.holes) ? bd.holes : {});
+        var ah = isObj(ad.holes) ? ad.holes : {}, bh = isObj(bd.holes) ? bd.holes : {};
+        /* تضاد «همان حفره»: سمتی که کاربر همین حالا در آن نوشته برنده است. */
+        var holes = (prefer === 'cur') ? Object.assign({}, bh, ah) : Object.assign({}, ah, bh);
         out.days[d] = sortObj(Object.assign({}, ad, bd, { holes: holes }));
+        if (prefer === 'cur') out.days[d] = sortObj(Object.assign({}, bd, ad, { holes: holes }));
       });
     }
-    out.holes = sortObj(Object.assign({}, isObj(a.holes) ? a.holes : {}, isObj(b.holes) ? b.holes : {}));
+    var ah0 = isObj(a.holes) ? a.holes : {}, bh0 = isObj(b.holes) ? b.holes : {};
+    out.holes = sortObj((prefer === 'cur') ? Object.assign({}, bh0, ah0) : Object.assign({}, ah0, bh0));
     out.finalDays = sortObj(Object.assign({}, isObj(a.finalDays) ? a.finalDays : {}, isObj(b.finalDays) ? b.finalDays : {}));
     return out;
   }
-  function mergeDraftRecord(cur, inc) {
+  function mergeDraftRecord(cur, inc, prefer) {
     var a = isObj(cur) ? cur : {}, b = isObj(inc) ? inc : {};
     var out = {};
     var ids = {};
@@ -147,18 +153,18 @@
     Object.keys(ids).sort(pidOrder).forEach(function (pid) {
       if (pid === '__meta') { out.__meta = sortObj(Object.assign({}, a.__meta || {}, b.__meta || {})); return; }
       if (!isObj(a[pid]) && !isObj(b[pid])) { out[pid] = isObj(b[pid]) ? b[pid] : a[pid]; return; }
-      out[pid] = sortObj(mergeRec2(isObj(a[pid]) ? a[pid] : {}, isObj(b[pid]) ? b[pid] : {}));
+      out[pid] = sortObj(mergeRec2(isObj(a[pid]) ? a[pid] : {}, isObj(b[pid]) ? b[pid] : {}, prefer));
     });
     return out;
   }
-  function mergeDraft(cur, inc, tombKeys) {
+  function mergeDraft(cur, inc, tombKeys, prefer) {
     var a = isObj(cur) ? cur : {}, b = isObj(inc) ? inc : {}, tomb = tombKeys || {};
     var out = {}, tids = {};
     Object.keys(a).forEach(function (t) { tids[t] = 1; });
     Object.keys(b).forEach(function (t) { tids[t] = 1; });
     Object.keys(tids).sort(pidOrder).forEach(function (tid) {
       if (tomb[String(tid)] || (!isObj(a[tid]) && !isObj(b[tid]))) return;
-      out[tid] = mergeDraftRecord(a[tid], b[tid]);
+      out[tid] = mergeDraftRecord(a[tid], b[tid], prefer);
     });
     return out;
   }

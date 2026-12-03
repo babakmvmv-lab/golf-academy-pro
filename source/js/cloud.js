@@ -373,6 +373,10 @@
     if (!n) return '';
     /* هویت = نام + تاریخ؛ ویرایش زمین/سطح/تعداد حفره نباید مسابقه را «دیگری» کند. */
     var hashKey = 'L' + djb2(n + '|' + String(date || ''));
+    /* TOUR_KEY_STABLE_V1 — مسابقه‌ای که tid دارد، هویتش tid است.
+       اگر مدیر uid را پاک کند یا مسابقه را از نو بسازد، نباید کلید عوض شود
+       (وگرنه ادغام یک نسخهٔ دوم می‌سازد و تاریخ تکرار می‌شود). */
+    if (typeof t.tid === 'number' && t.tid >= 1000) return 'T' + String(t.tid);
     /* uidِ خودساخته (معادلِ همین هش) نباید کلید جدا بسازد */
     if (!t.uid || uidIsHash(t)) return hashKey;
     return 'U' + String(t.uid);
@@ -445,9 +449,21 @@
       });
       out.push(base);
     });
-    /* tid پایدار: اگر نداشت، یک‌بار از جایگاه مهر می‌شود */
-    out.forEach(function (t, i) {
-      if (!(typeof t.tid === 'number' && t.tid >= 1000)) t.tid = 1000 + i;
+    /* ═══ TOUR_TID_STABLE_V2 — tid هرگز جابه‌جا نمی‌شود ═══════════════════════
+       پیش از این: tid = 1000 + جایگاه آرایه. پس حذف یک مسابقه همهٔ شناسه‌های
+       بعدش را یک واحد پایین می‌آورد و نتایج/کارت‌ها/پیش‌نویس به مسابقهٔ اشتباه
+       می‌چسبیدند (همان چیزی که در ۱۲ آذر «انتخابی» را یتیم کرد).
+       حالا: اول شناسه‌های موجود رزرو می‌شوند، بعد شناسه‌های تازه از بزرگ‌ترین
+       شناسهٔ دیده‌شده به بعد می‌نشینند. هیچ مسابقه‌ای شناسهٔ دیگری را نمی‌گیرد. */
+    var used = {}, maxTid = 999;
+    out.forEach(function (t) {
+      if (typeof t.tid === 'number' && t.tid >= 1000) { used[t.tid] = 1; if (t.tid > maxTid) maxTid = t.tid; }
+    });
+    var nextTid = maxTid + 1;
+    out.forEach(function (t) {
+      if (typeof t.tid === 'number' && t.tid >= 1000) return;
+      while (used[nextTid]) nextTid++;
+      t.tid = nextTid; used[nextTid] = 1; nextTid++;
     });
     return out;
   }
@@ -910,7 +926,14 @@
                   applying = true;
                   try { L.setItem(TOUR_KEY, JSON.stringify(cleanLocal)); } finally { applying = false; }
                   delete d[TOUR_KEY];
-                  markDirty(TOUR_KEY, null);
+                  /* TOUR_AUTOHEAL_V1b — تلهٔ بی‌اثری: pull همین نسخهٔ تمیزشده را
+                     noteSynced می‌کند، پس markDirty آن را «همان دادهٔ ابر» می‌بیند
+                     (sameAsSynced=true) و رد می‌کند ⇒ ابر هرگز تمیز نمی‌شد.
+                     اینجا صف به‌صراحت نوشته می‌شود؛ تصدیق سرور بعداً آن را پاک می‌کند. */
+                  synced[TOUR_KEY] = null;
+                  delete synced[TOUR_KEY];
+                  var stampHeal = localStamp();
+                  d[TOUR_KEY] = stampHeal;
                   tourHealed = true;
                   try { window.dispatchEvent(new CustomEvent('ga-tour-heal', { detail: { before: arrRemote.length, after: cleanLocal.length } })); } catch (e) {}
                 }

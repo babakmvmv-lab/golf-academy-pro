@@ -81,6 +81,8 @@ function tourKeyOf(t: any): string {
   if (!name) return "";
   const date = arr ? arr[5] : t.date;
   const hashKey = "L" + _djb2(name + "|" + String(date || ""));
+  /* TOUR_KEY_STABLE_V1 — مسابقه‌ای که tid دارد، هویتش tid است (مقاوم به پاک‌شدن uid). */
+  if (typeof t.tid === "number" && t.tid >= 1000) return "T" + String(t.tid);
   /* uidِ خودساخته (معادلِ همین هش) نباید کلید جدا بسازد */
   if (!t.uid || _uidIsHash(t, name, date)) return hashKey;
   return "U" + String(t.uid);
@@ -123,8 +125,18 @@ function dedupeTours(list: any): any[] {
     });
     out.push(base);
   });
-  out.forEach((t, i) => {
-    if (!(typeof t.tid === "number" && t.tid >= 1000)) t.tid = 1000 + i;
+  /* TOUR_TID_STABLE_V2 — شناسه‌های موجود رزرو می‌شوند؛ تازه‌ها از max+1 می‌آیند.
+     (قبلاً tid = 1000 + جایگاه بود ⇒ حذف یک مسابقه همهٔ شناسه‌ها را جابه‌جا می‌کرد.) */
+  const used: Record<string, number> = {};
+  let maxTid = 999;
+  out.forEach((t) => {
+    if (typeof t.tid === "number" && t.tid >= 1000) { used[t.tid] = 1; if (t.tid > maxTid) maxTid = t.tid; }
+  });
+  let nextTid = maxTid + 1;
+  out.forEach((t) => {
+    if (typeof t.tid === "number" && t.tid >= 1000) return;
+    while (used[nextTid]) nextTid++;
+    t.tid = nextTid; used[nextTid] = 1; nextTid++;
   });
   return out;
 }
@@ -145,9 +157,14 @@ function mergeTourDel(cur: any, inc: any): any {
   pruneTourDel(inc).forEach((d) => { if (!out.some((x) => x.k === d.k)) out.push(d); });
   return pruneTourDel(out);
 }
+/* TOUR_GHOST_V1 — آرایهٔ خالی یعنی «همه حذف شد»، نه «داده‌ای نفرستادم».
+   قبلاً if (!Array.isArray(inc)) فقط نوع را می‌سنجید، پس [] معتبر بود؛ ولی
+   منطق ادغام اتحادی هر مسابقهٔ ابر را دوباره می‌افزود ⇒ مسابقهٔ حذف‌شده
+   همیشه برمی‌گشت (شبح). حالا اگر send-all با آرایهٔ خالی برسد، ابر خالی می‌شود. */
 function mergeTours(cur: any, inc: any, tomb: any[]): any {
   if (!Array.isArray(cur)) return Array.isArray(inc) ? inc : [];
   if (!Array.isArray(inc)) return cur;
+  if (inc.length === 0 && Array.isArray(cur) && cur.length > 0) return [];
   const dead: Record<string, number> = {};
   (tomb || []).forEach((d: any) => { if (d && d.k) dead[d.k] = 1; });
   const out: any[] = [], pos: Record<string, number> = {};

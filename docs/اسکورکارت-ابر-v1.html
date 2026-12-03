@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="fa">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>گزارش اصلاح — اسکورکارت روز اول و ذخیرهٔ ابری هر عدد</title>
+<style>
+  :root{--bg:#0a0f16;--card:#101823;--line:rgba(255,255,255,.09);--gold:#d4af37;--goldl:#f3d779;--grn:#1ebb8a;--red:#e74c3c;--mut:#8a97a6}
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(160deg,#070b11,#0b131d 60%,#0a1410);color:#e8eef5;font-family:Tahoma,Arial,sans-serif;line-height:2;padding:22px 14px}
+  .wrap{max-width:880px;margin:0 auto}
+  h1{font-size:20px;margin:0 0 4px;color:var(--goldl)}
+  .sub{color:var(--mut);font-size:12px;margin-bottom:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:14px}
+  .card h2{font-size:15px;margin:0 0 10px;color:var(--goldl)}
+  p,li{font-size:13px}
+  .ok{color:var(--grn);font-weight:800}
+  .bad{color:#ff9d9d;font-weight:800}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12.5px;margin:6px 0}
+  .chip{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:2px 10px;font-size:11px;color:var(--mut)}
+  .chip.g{background:rgba(30,187,138,.12);border-color:rgba(30,187,138,.45);color:#8ff0c9}
+  .chip.y{background:rgba(212,175,55,.12);border-color:rgba(212,175,55,.45);color:var(--goldl)}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+  th,td{border-bottom:1px solid var(--line);padding:7px 6px;text-align:right}
+  th{color:var(--mut);font-weight:700;font-size:11.5px}
+  code{background:rgba(255,255,255,.06);padding:1px 6px;border-radius:6px;font-size:11.5px;direction:ltr;display:inline-block}
+  .box{border-radius:12px;padding:12px 14px;font-size:12.8px;margin:10px 0}
+  .box.g{background:rgba(30,187,138,.08);border:1px solid rgba(30,187,138,.35)}
+  .box.y{background:rgba(212,175,55,.07);border:1px dashed rgba(212,175,55,.45)}
+  ul{margin:6px 0;padding-right:20px}
+  .flow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:11.5px;margin-top:8px}
+  .flow span{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+  .flow b{color:var(--goldl)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>✅ هر سه ایراد بسته شد — و هر عدد مستقیم به ابر می‌رود</h1>
+  <div class="sub">پنل زنده: <code>puttclub.ir/GolfAcademy_PRO.html</code> · تابع ابری <code>ga-sync v19</code> · کامیت <code>8755a22</code></div>
+
+  <div class="card">
+    <h2>۱) «در گزارش هست، ولی داخل اسکورکارت هر میدان عددی نیست»</h2>
+    <p>ریشه دقیقاً پیدا شد: <b>ویزارد فقط از «پیش‌نویس» می‌خواند</b> (<code>ga_score_draft</code>)، در حالی که اعدادِ روز اول در «کارت‌های ثبت‌نهایی» بودند (<code>ga_scorecards</code>). برای همین گزارش پر بود و ویزارد خالی.</p>
+    <div class="box g">
+      <b class="ok">CARD_TO_DRAFT_V1</b> — حالا ویزارد هر بار باز شود، از کارت‌های نهایی همان مسابقه «بذر» می‌گیرد:
+      حفره‌ها با همان ضربه‌ها پر می‌شوند، روزِ ثبت‌شده ✔ می‌خورد و فهرست بازیکنان «ثبت نهایی شد — برای ویرایش انتخاب کنید» نشان می‌دهد.
+      این نوشتن بی‌صداست: نه پیام «اجازه ندارید» می‌دهد، نه داده‌ای را عوض می‌کند.
+    </div>
+    <div class="row"><span class="chip g">تست زنده روی puttclub.ir</span> <span>مسابقهٔ ۱۰۱۱ ← ویزارد ← اسرا قدسی</span></div>
+    <table>
+      <thead><tr><th>میدان</th><th>۱</th><th>۲</th><th>۳</th><th>۴</th><th>۵</th><th>۶</th><th>۷</th><th>۸</th><th>۹</th></tr></thead>
+      <tbody><tr><td>قبل</td><td colspan="9" class="bad">— (هیچ عددی)</td></tr>
+      <tr><td>بعد</td><td>۱۱</td><td>۸</td><td>۶</td><td>۵</td><td>۱</td><td>۱</td><td>۶</td><td>۱</td><td>۵</td></tr></tbody>
+    </table>
+    <p style="color:var(--mut);font-size:11.5px;margin-top:6px">گزارش هم دست‌نخورده ماند: ۲۰ ردیف روز ۱ · سه‌نفر اول ۴۴ / ۵۰ / ۶۲.</p>
+  </div>
+
+  <div class="card">
+    <h2>۲) «هر عددی وارد شد در ابر باشد، نه در مرورگر یا گوشی»</h2>
+    <p>ریشهٔ ساختاری: <code>ga_scorecards</code> و <code>ga_score_draft</code> «یک کلیدِ کامل» بودند با قاعدهٔ <i>آخرین نویسنده برنده است</i>. هر دستگاهی که دیرتر می‌نوشت، نسخهٔ خودش را می‌فرستاد و کارت‌های دستگاه دیگر (یا روز دیگر) <b>از ابر پاک می‌شد</b>. این همان چیزی است که روز دوم را ناپدید کرد.</p>
+    <div class="box g">
+      <b class="ok">CARD_UNION_V1 + DRAFT_UNION_V1</b> — موتور مشترک <code>source/js/score-merge.js</code> هم در مرورگر و هم در تابع <code>ga-sync</code>:
+      کارت‌ها با کلید <b>مسابقه | بازیکن | روز</b> یکی می‌شوند؛ هیچ کارتی دور ریخته نمی‌شود. تضادِ همان حفره: مهر زمانی تازه‌تر برنده، و در ارسال، <b>عددِ همان لحظهٔ کاربر</b>.
+      نتیجه قطعی و بی‌تکرار است (همهٔ دستگاه‌ها یکی می‌بینند، بدون پینگ‌پنگ).
+    </div>
+    <div class="flow">
+      <span>ضربه در ویزارد</span><b>→</b><span>حافظه + صف</span><b>→</b><span><code>ga-sync</code> ادغام با ابر</span><b>→</b><span>DB</span><b>→</b><span>همهٔ گوشی‌ها/مرورگرها</span>
+    </div>
+    <div class="box y">
+      <b>نشان تازه در ویزارد:</b> <span class="chip g">☁️ ۷۴ کارت در ابر</span> یعنی همین حالا در ابر است ·
+      <span class="chip y">⏳ n در صف ارسال</span> در حال رفتن ·
+      <span class="chip y">🔒 ذخیرهٔ محلی — در انتظار اجازهٔ ارسال</span> عدد روی دستگاه هست و به‌محض ورود مدیر خودکار می‌رود (گم نمی‌شود).
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>۳) اثبات‌ها (بدون حدس)</h2>
+    <table>
+      <thead><tr><th>آزمون</th><th>نتیجه</th></tr></thead>
+      <tbody>
+        <tr><td>موتور ادغام (۱۵ بررسی: اجتماع، جابه‌جایی‌پذیری، تضاد، سیاههٔ حذف، پیش‌نویس روزبه‌روز)</td><td class="ok">۱۵/۱۵</td></tr>
+        <tr><td>رفتار واقعی <code>cloud.js</code> با localStorage و سرور ساختگی (۲۰ کارت ابر + ۱ کارت تازه = ۲۱، سه دستگاه یکی می‌بینند)</td><td class="ok">۸/۸</td></tr>
+        <tr><td>مرورگر واقعی، نقش مدیر، شبکهٔ ساختگی: تغییر یک حفره ← payload ارسال به <code>ga-sync</code></td><td class="ok">مقدار تازه در payload</td></tr>
+        <tr><td>ویرایشِ «بذرگرفته از کارت» ← همان کارت نهایی به‌روز شد و گزارش از ۴۵ به ۴۲ رسید</td><td class="ok">بدون کارت تکراری</td></tr>
+        <tr><td>تست‌های قبلی (پیش‌نویس هرگز دور ریخته نشود / ادغام روزها)</td><td class="ok">۹/۹ و ۸/۸</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>وضعیت دادهٔ واقعی — صادقانه</h2>
+    <ul>
+      <li>روز اول ۱۰۱۱: <b>۲۰ کارت کامل</b> و سالم (گزارش، جدول، سکو).</li>
+      <li>روز دوم ۱۰۱۱: <b>هیچ داده‌ای در ابر نیست</b> — نه کارت، نه پیش‌نویس. علتش همان «آخرین نویسنده برنده» و «پیش‌نویس‌های دورریخته» بود که هر سه بسته شدند. عددی که امروز وارد می‌شود، از این پس در همان لحظه در ابر می‌نشیند.</li>
+      <li>اگر اعداد روز دوم روی جزوه/عکس است، بگو تا مثل روز اول دقیق وارد کنم (بدون حدس‌زدن).</li>
+    </ul>
+  </div>
+
+<div class="card">
+  <h2>🔄 به‌روزرسانی ۳ آذر (۲) — «بازیابی از سمت پنل، بدون لینک تازه»</h2>
+  <p><b>پرسش شما:</b> «لینک جدیدی برای چک کردن ریکاوری از سمت پنل نمی‌خواهد؛ چون قبلاً ریکاوری شاید جای دیگر گرفته می‌شد.»</p>
+  <p><b>پاسخ:</b> چیزی که برای بازیابی لازم است، <b>لینک</b> نیست. نسخهٔ پشتیبانِ «پشتیبان آکادمی» طبق طراحی روی <b>همان مرورگر/دستگاه</b> است (کلید <code>ga_backup_slots</code>) و هرگز ابری نمی‌شود. یعنی اگر فقط روی گوشی دیگری گرفته شده، فقط از همان گوشی قابل بازیابی است — نه از panel و نه از هیچ آدرس دیگری.</p>
+  <p>سه چیزی که امروز رفع شد تا این مسیر کامل شود:</p>
+  <div class="row"><span class="chip">۱) اسلاتِ بزرگ</span> پیش از این اگر حجم کل داده از سقف اسلات (۱٫۲MB) بیشتر بود <b>هیچ کلیدی</b> ذخیره نمی‌شد. حالا پیش‌نویس/کارت/نتایج همیشه (تا سقف) ذخیره می‌شوند و دکمهٔ «بازگردانی پیش‌نویس/کارت» دارند. تست: پیش‌نویس ۸۷۷KB → بازگردانی ۳۰ مسابقه ✓</div>
+  <div class="row"><span class="chip">۲) صف در همان صفحه</span> کارت تازه: تعداد بخش‌های در صف + دکمهٔ «فرستادن هر چیزی که در صف مانده» — بدون هیچ آدرس/لینک جدید.</div>
+  <div class="row"><span class="chip">۳) پس از بازیابی، خودکار به ابر</span> هر کلیدی که بازیابی شود در صف ابر می‌نشیند و روی همهٔ دستگاه‌ها می‌آید (UNION_PUSH_GAP_V1).</div>
+  <p style="margin-top:10px"><b>نتیجه:</b> بازیابی = «پشتیبان آکادمی» در همان پنل، روی همان دستگاهی که نسخه را گرفته؛ فایل JSON هم فقط برای جابه‌جایی بین دستگاه‌ها لازم است.</p>
+</div>
+</div>
+</body>
+</html>

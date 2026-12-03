@@ -185,7 +185,43 @@ function mergeTours(cur: any, inc: any, tomb: any[]): any {
 
 /* ادغام «نتایج» و «پیش‌نویس» که هر دو با شناسهٔ مسابقه کلید خورده‌اند:
    هر مسابقه مستقلاً به‌روز می‌شود؛ رکورد مسابقهٔ دیگر پاک نمی‌شود (دو پنل هم‌زمان). */
-function mergeByTour(cur: any, inc: any, tombKeys: Record<string, number>): any {
+/* DRAFT_DAY_MERGE_V1 — برای «پیش‌نویس»، رکورد هر بازیکن عمیق ادغام می‌شود.
+   باگ ۱۲ آذر: مدیر روز ۱ را روی لپ‌تاپ و روز ۲ را روی گوشی وارد کرد. چون این‌جا
+   `out[tid] = v` کل رکورد مسابقه را با نسخهٔ دستگاهِ تازه عوض می‌کرد، پیش‌نویسِ
+   روز ۱ (و کل کارت‌های آن) از بین می‌رفت — بدون هیچ خطایی.
+   حالا: روزهای هر بازیکن با هم جمع می‌شوند؛ روزِ غایب در نسخهٔ تازه پاک نمی‌شود. */
+function mergeDraftRecord(cur: any, inc: any): any {
+  const out: any = JSON.parse(JSON.stringify(isObj(cur) ? cur : {}));
+  for (const pid of Object.keys(inc)) {
+    const nv = inc[pid];
+    if (pid === "__meta") { out.__meta = Object.assign({}, out.__meta || {}, nv || {}); continue; }
+    if (!isObj(nv)) continue;
+    const ov: any = isObj(out[pid]) ? out[pid] : {};
+    const merged: any = Object.assign({}, ov, nv);
+    if (isObj(ov.days) || isObj(nv.days)) {
+      merged.days = Object.assign({}, isObj(ov.days) ? ov.days : {});
+      Object.keys(isObj(nv.days) ? nv.days : {}).forEach((di) => {
+        const nd = nv.days[di] || {};
+        const od = merged.days[di] || {};
+        /* اگر نسخهٔ تازه روزی حفره ندارد، نسخهٔ قبلی همان روز حفظ می‌شود */
+        const nh = isObj(nd.holes) ? nd.holes : {};
+        const oh = isObj(od.holes) ? od.holes : {};
+        merged.days[di] = Object.assign({}, od, nd, { holes: Object.keys(nh).length ? Object.assign({}, oh, nh) : oh });
+      });
+    }
+    if (isObj(ov.holes) || isObj(nv.holes)) {
+      const nh = isObj(nv.holes) ? nv.holes : {};
+      const oh = isObj(ov.holes) ? ov.holes : {};
+      merged.holes = Object.keys(nh).length ? Object.assign({}, oh, nh) : oh;
+    }
+    if (isObj(ov.finalDays) || isObj(nv.finalDays)) {
+      merged.finalDays = Object.assign({}, isObj(ov.finalDays) ? ov.finalDays : {}, isObj(nv.finalDays) ? nv.finalDays : {});
+    }
+    out[pid] = merged;
+  }
+  return out;
+}
+function mergeByTour(cur: any, inc: any, tombKeys: Record<string, number>, deep?: boolean): any {
   if (!isObj(cur)) return isObj(inc) ? inc : cur;
   if (!isObj(inc)) return cur;
   const out: any = JSON.parse(JSON.stringify(cur));
@@ -194,7 +230,7 @@ function mergeByTour(cur: any, inc: any, tombKeys: Record<string, number>): any 
     const v = inc[tid];
     if (v === null || v === undefined) continue;
     if (!isObj(v)) continue;
-    out[tid] = v;
+    out[tid] = deep ? mergeDraftRecord(out[tid], v) : v;
   }
   for (const tid of Object.keys(tombKeys)) delete out[tid];
   return out;
@@ -401,8 +437,11 @@ Deno.serve(async (req) => {
           if (r.v && r.v.__del) continue;
           if (r.k === "ga_tournaments") {
             r.v = mergeTours(current[r.k], r.v, tourTomb);
-          } else if (r.k === "ga_results" || r.k === "ga_score_draft") {
+          } else if (r.k === "ga_results") {
             r.v = mergeByTour(current[r.k], r.v, resTomb);
+          } else if (r.k === "ga_score_draft") {
+            /* DRAFT_DAY_MERGE_V1 — روزهای واردشده روی دستگاه‌های مختلف یکدیگر را پاک نکنند */
+            r.v = mergeByTour(current[r.k], r.v, resTomb, true);
           } else {
             r.v = mergePlayers(current[r.k], r.v);
           }

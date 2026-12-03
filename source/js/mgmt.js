@@ -4105,7 +4105,16 @@
       const holes = dayHolesOf(t, dr, di);
       if (!Object.keys(holes).length) return;
       const strokes = {};
-      Object.entries(holes).forEach(([h, e]) => { strokes[h] = e.s + (e.pen || 0); });
+      /* CARD_DAY_GUARD_V1 — فقط میدان‌های همان روز در کارت همان روز.
+         اگر پیش‌نویس روز ۱ با روز ۲ قاطی شده باشد (باگ ۱۲ آذر)، میدان‌های
+         اضافی دور ریخته می‌شوند تا مجموع دو بار حساب نشود. */
+      const daySet = {};
+      (dayHoleIds(t, di) || []).forEach(h => { daySet[String(h)] = 1; });
+      Object.entries(holes).forEach(([h, e]) => {
+        if (multi && !daySet[String(h)]) return;
+        strokes[h] = e.s + (e.pen || 0);
+      });
+      if (!Object.keys(strokes).length) return;
       const lst = extraCards();
       const i = lst.findIndex(c => c.tour === t[0] && c.pid === pid && (multi ? (+c.day || 0) === di : true));
       const card = multi ? { tour: t[0], pid, day: di, strokes } : { tour: t[0], pid, strokes };
@@ -5461,7 +5470,35 @@
     /* MULTIDAY_V1 — انتخاب روز در ویزارد */
     const daysDef = D.tourDaysOf(t);
     const multi = !!(D.isMultiDay && D.isMultiDay(t));
-    let dayIdx = 0;
+    /* ═══ DAY_PICK_V2 — ویزارد روزِ درست را انتخاب‌شده نگه می‌دارد ═══════════════
+       باگ ۱۲ آذر: ویزارد همیشه با dayIdx=0 باز می‌شد. مدیر روز ۲ را از فهرست
+       انتخاب می‌کرد، ولی با «ثبت و بازگشت به لیست» یا بستن/باز کردن ویزارد،
+       انتخاب به روز ۱ برمی‌گشت و ضربه‌های روز ۲ روی کارت روز ۱ می‌نشست.
+       نتیجه: یک کارت با ۱۸ میدان، یا کارت روز ۱ بازنویسی‌شده و روز ۲ خالی.
+       حالا انتخاب روز در هر مسابقه برای همان دستگاه به یاد می‌ماند، و اگر
+       روزی «نیمه‌کاره» باشد ویزارد همان را پیشنهاد می‌دهد. */
+    var DAYPICK_KEY = 'ga_wizard_day_' + t[0];
+    function rememberedDay(){
+      if (!multi || daysDef.length < 2) return 0;
+      var v = null;
+      try { v = JSON.parse(localStorage.getItem(DAYPICK_KEY) || 'null'); } catch (e) {}
+      if (typeof v === 'number' && v >= 0 && v < daysDef.length) return v;
+      return 0;
+    }
+    /* اگر روزی هنوز کامل نشده و روز بعدش خالی است، از همان‌جا ادامه بده */
+    function suggestedDay(){
+      if (!multi || daysDef.length < 2) return 0;
+      var d0 = scDraftTour(t[0]) || {};
+      var filled = function (i) {
+        return Object.keys(d0).some(function (k) {
+          if (k === '__meta' || !d0[k]) return false;
+          return Object.keys(((d0[k].days || {})[i] || {}).holes || {}).length > 0;
+        });
+      };
+      for (var i = 0; i < daysDef.length; i++) if (!filled(i)) return i;
+      return daysDef.length - 1;
+    }
+    let dayIdx = rememberedDay();
     const dayCourses = () => daysDef.length ? daysDef[dayIdx].course : +t[3];
     const holeIdsOfDay = () => daysDef.length ? daysDef[dayIdx].holeIds.slice() : (D.tourHoleIds ? D.tourHoleIds(t) : Array.from({length: t[4]||18}, (_,i)=>i+1));
     const parsAllOfDay = () => D.parsOf(dayCourses()) || [];
@@ -5475,9 +5512,12 @@
     function useDay(di){
       dayIdx = Math.max(0, Math.min((daysDef.length || 1) - 1, di));
       state.day = dayIdx;
+      try { localStorage.setItem(DAYPICK_KEY, JSON.stringify(dayIdx)); } catch (e) {}
       holeIds = holeIdsOfDay(); parsAll = parsAllOfDay();
       pars = holeIds.map(h => parsAll[h-1] || 4); nHoles = holeIds.length;
     }
+    /* DAY_PICK_V2 — روزِ ذخیره‌شده را در شروع هم اعمال کن */
+    if (dayIdx > 0) useDay(dayIdx);
 
     const playersOf = () => {
       const base = (res && Array.isArray(res.participants) && res.participants.length)
@@ -5555,6 +5595,15 @@
     }
     const holesDone = p => Object.keys(draftFor(p).holes).length;
     const isComplete = p => holesDone(p) >= nHoles;
+    /* CARD_DAY_GUARD_V1 — اگر روزی قبلاً «ثبت نهایی» شده و کاربر می‌خواهد دوباره
+       روی همان روز ضربه بزند، یک هشدار می‌دهد تا اشتباهاً روز دیگر را خراب نکند. */
+    function warnIfFinal(pid, di){
+      if (!multi) return;
+      const all = scDraftTour(t[0]) || {};
+      const root = all[pid];
+      if (!root || !(root.finalDays && root.finalDays[di])) return;
+      APP.toast('⚠️ کارت ' + esc(daysDef[di].label) + ' قبلاً ثبت نهایی شده — با احتیاط تغییر بده', 'orange');
+    }
     function dayFinished(di){
       if (!multi) return false;
       const all = scDraftTour(t[0]) || {};
@@ -5710,6 +5759,7 @@
           const note = ($('#sw-note').value || '').trim();
           if (!s || s < 1 || s > 30){ APP.toast('تعداد ضربه را درست وارد کنید (۱ تا ۳۰)', 'red'); return; }
           if (pen < 0 || pen > 10){ APP.toast('ضربه جریمه معتبر نیست', 'red'); return; }
+          warnIfFinal(state.pid, dayIdx);
           const dr = draftFor(state.pid);
           dr.holes[state.hole] = { s, pen, note };
           saveDayView(state.pid);
@@ -5720,6 +5770,12 @@
             if (i >= 0){
               const strokes = {};
               Object.entries(dr.holes).forEach(([h, e2]) => { strokes[h] = e2.s + (e2.pen || 0); });
+              /* CARD_DAY_GUARD_V1 — کارت هر روز فقط میدان‌های همان روز را دارد.
+                 اگر به هر دلیلی کلید میدانی از روز دیگر داخل بیاید (باگ ادغام روز ۱
+                 با روز ۲)، اینجا حذف می‌شود تا مجموع دو بار شمرده نشود. */
+              const daySet = {};
+              holeIdsOfDay().forEach(h => { daySet[String(h)] = 1; });
+              Object.keys(strokes).forEach(hk => { if (!daySet[String(hk)]) delete strokes[hk]; });
               lst[i].strokes = strokes; saveCards(lst);
             }
           }

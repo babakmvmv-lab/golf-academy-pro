@@ -4044,6 +4044,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
      مجاز (با ورود) ساخته شد — مثل تیم‌های پیش‌فرض «نبرد میدان‌ها» — تغییر کاربر نیست؛
      صف نمی‌شود تا مقدار واقعی ابر را بازنویسی نکند. اگر ابر آن کلید را نداشت، بعد از دریافت صف می‌شود. */
   var authPulled = false, seeded = {};
+  var tourHealed = false;   /* TOUR_AUTOHEAL_V1 — یک‌بار در هر نشست */
 
   /* ── مسابقات (ga_tournaments) ──────────────────────────────────────────────
      این کلید یک «آرایهٔ کامل» در یک ردیف است؛ هر دستگاه کل آرایه را می‌فرستد. بدون ادغام،
@@ -4642,6 +4643,36 @@ svg.leaflet-image-layer.leaflet-interactive path {
             });
             seeded = {};
             authPulled = true;
+          }
+          /* ═══ TOUR_AUTOHEAL_V1 — تمیزکاری خودکار ابر (۱۲ آذر) ═════════════════
+             ادغام محلی ابر را تمیز می‌کند، ولی چون pull فقط می‌خواند، نسخهٔ آلوده
+             روی سرور می‌ماند و هر دستگاه تازه دوباره ۲۲ رکورد می‌گیرد.
+             اینجا اگر مدیر لاگین است و ابر هنوز رکورد تکراری دارد، نسخهٔ تمیزشده
+             یک‌بار به صف ارسال می‌رود. فقط یک‌بار در هر نشست و فقط اگر واقعاً
+             تفاوتی باشد (مقایسهٔ طول آرایه) — پس حلقهٔ بی‌پایان نمی‌سازد. */
+          if (authorized && !only && role() === 'admin' && !tourHealed) {
+            try {
+              /* نسخهٔ خام ابر را از همان ردیف pull بردار */
+              var remoteRaw = null;
+              (rows || []).forEach(function (x) { if (x && x.k === TOUR_KEY) remoteRaw = x.v; });
+              var arrRemote = parseTourList(decode(remoteRaw));
+              /* ابر «آلوده» است اگر رکوردهایش از مسابقات یکتایش بیشتر باشند.
+                 (ادغام سمت سرور از نسخهٔ کلاینت قدیمی هنوز تکراری می‌سازد، پس
+                 فقط اتکا به سرور کافی نیست — همین‌جا تشخیص می‌دهیم.) */
+              var remoteDirty = arrRemote.length > dedupeTours(arrRemote).length;
+              if (remoteDirty) {
+                var cleanLocal = dedupeTours(parseTourList(L.getItem(TOUR_KEY)));
+                if (cleanLocal.length) {
+                  /* نسخهٔ تمیزشده را محلی بگذار و صف ارسال کن */
+                  applying = true;
+                  try { L.setItem(TOUR_KEY, JSON.stringify(cleanLocal)); } finally { applying = false; }
+                  delete d[TOUR_KEY];
+                  markDirty(TOUR_KEY, null);
+                  tourHealed = true;
+                  try { window.dispatchEvent(new CustomEvent('ga-tour-heal', { detail: { before: arrRemote.length, after: cleanLocal.length } })); } catch (e) {}
+                }
+              }
+            } catch (e) {}
           }
           stripSpStorage(L);
           jwrite(DIRTY_KEY, d);

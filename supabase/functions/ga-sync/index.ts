@@ -64,14 +64,69 @@ function _djb2(s: string): string {
   for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
   return h.toString(36);
 }
+/* ═══ TOUR_KEY_TRAP_V1 (سرور) — رفع تکرار مسابقات (۱۲ آذر) ═══════════════════
+   باگ: کلاینتِ قدیمی uid را با پیشوند 'L' می‌ساخت (uid = 'L'+hash) و اینجا
+   'U' جلویش می‌گذاشت ⇒ کلید "UL…"؛ ولی همان مسابقه بدون uid کلیدش "L…" بود.
+   دو کلید برای یک مسابقه ⇒ ادغام اتحادی هر دو را نگه می‌داشت.
+   اصلاح: uidِ هش‌محور به همان هشِ نام+تاریخ نگاشت می‌شود. */
+function _uidIsHash(t: any, name: string, date: any): boolean {
+  const u = String(t && t.uid || "");
+  if (!u || u.charAt(0) !== "L" || u.length > 12) return false;
+  return u.slice(1) === _djb2(name + "|" + String(date || ""));
+}
 function tourKeyOf(t: any): string {
   if (!t || typeof t !== "object") return "";
-  if (t.uid) return "U" + String(t.uid);
   const arr = Array.isArray(t.t) ? t.t : null;
   const name = _normText(arr ? arr[1] : t.name);
   if (!name) return "";
   const date = arr ? arr[5] : t.date;
-  return "L" + _djb2(name + "|" + String(date || ""));
+  const hashKey = "L" + _djb2(name + "|" + String(date || ""));
+  /* uidِ خودساخته (معادلِ همین هش) نباید کلید جدا بسازد */
+  if (!t.uid || _uidIsHash(t, name, date)) return hashKey;
+  return "U" + String(t.uid);
+}
+/* TOUR_DEDUP_SERVER_V1 — ادغام رکوردهای تکراری + مهر tid پایدار.
+   اگر نسخهٔ کلاینت جدید (با tid) بفرستد، همان‌ها می‌مانند؛ وگرنه از جایگاه مهر می‌شوند.
+   نتیجه: هر خواننده‌ای — حتی کلاینت قدیمی — فهرست تمیز می‌گیرد. */
+function _tourIdentity(t: any): string {
+  const arr = Array.isArray(t && t.t) ? t.t : null;
+  const name = _normText(arr ? arr[1] : t && t.name);
+  if (!name) return "";
+  const date = arr ? arr[5] : t && t.date;
+  return name + "|" + String(date || "");
+}
+function _tourRichness(t: any): number {
+  const days = Array.isArray(t && t.days) ? t.days.length : 0;
+  const holes = Array.isArray(t && t.holeIds) ? t.holeIds.length : 0;
+  return days * 1000 + holes * 10 + Object.keys(t || {}).length / 100;
+}
+function dedupeTours(list: any): any[] {
+  const groups: { id: string; items: any[] }[] = [];
+  const index: Record<string, number> = {};
+  (Array.isArray(list) ? list : []).forEach((t: any) => {
+    if (!t || typeof t !== "object") return;
+    const id = _tourIdentity(t);
+    if (!id) { groups.push({ id: "", items: [t] }); return; }
+    if (index[id] === undefined) { index[id] = groups.length; groups.push({ id, items: [] }); }
+    groups[index[id]].items.push(t);
+  });
+  const out: any[] = [];
+  groups.forEach((g) => {
+    const items = g.items.slice().sort((a, b) => _tourRichness(b) - _tourRichness(a));
+    const base = JSON.parse(JSON.stringify(items[0] || {}));
+    items.slice(1).forEach((t) => {
+      Object.keys(t).forEach((k) => {
+        const v = base[k];
+        const empty = v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
+        if (empty) base[k] = JSON.parse(JSON.stringify(t[k]));
+      });
+    });
+    out.push(base);
+  });
+  out.forEach((t, i) => {
+    if (!(typeof t.tid === "number" && t.tid >= 1000)) t.tid = 1000 + i;
+  });
+  return out;
 }
 const TOUR_DEL_DAYS = 180;
 function pruneTourDel(list: any): any {
@@ -107,7 +162,8 @@ function mergeTours(cur: any, inc: any, tomb: any[]): any {
     if (pos[k] !== undefined) out[pos[k]] = t;
     else { pos[k] = out.length; out.push(t); }
   });
-  return out;
+  /* TOUR_DEDUP_SERVER_V1 — همیشه تمیز برگردان (نه فقط هنگام ورود نسخهٔ جدید) */
+  return dedupeTours(out);
 }
 
 /* ادغام «نتایج» و «پیش‌نویس» که هر دو با شناسهٔ مسابقه کلید خورده‌اند:

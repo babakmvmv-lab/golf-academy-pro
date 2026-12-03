@@ -84,7 +84,32 @@
   async function pushSlot(snap){
     const body = JSON.stringify(snap.keys), bytes = snap.meta.bytes;
     const entry = { at: snap.at, atFa: snap.atFa, reason: snap.reason || 'دستی', meta: snap.meta, checksum: snap.checksum };
-    if (bytes <= SLOT_BYTES) entry.keys = snap.keys; else entry.keysOmitted = 'حجم ' + kb(bytes) + ' از سقف ' + kb(SLOT_BYTES) + ' بیشتر است — فایل را نگه دار';
+    if (bytes <= SLOT_BYTES) entry.keys = snap.keys;
+    else {
+      /* ═══ SLOT_HOT_KEYS_V1 ══════════════════════════════════════════════════
+         باگ ۳ آذر: اگر کل حجم از سقف اسلات بیشتر بود، هیچ کلیدی ذخیره نمی‌شد —
+         یعنی همان لحظه‌ای که داده زیاد است (کارت/پیش‌نویس یک فصل) هیچ نسخه‌ای
+         روی دستگاه نمی‌ماند. حالا کلیدهای حجیم (academy، پیش‌نویس، کارت‌ها،
+         نتایج، مسابقات) جدا ذخیره می‌شوند تا بازیابیِ «روز ۲» همیشه ممکن باشد. */
+      const HOT = ['ga_score_draft', 'ga_scorecards', 'ga_results', 'ga_tournaments', 'ga_academy'];
+      const hot = {}, rest = {};
+      let hotBytes = 0, restBytes = 0;
+      Object.keys(snap.keys).forEach(k => {
+        const size = k.length + String(snap.keys[k]).length;
+        if (HOT.indexOf(k) >= 0 && hotBytes + size <= SLOT_BYTES) { hot[k] = snap.keys[k]; hotBytes += size; }
+        else if (hotBytes + restBytes + size <= SLOT_BYTES) { rest[k] = snap.keys[k]; restBytes += size; }
+      });
+      if (Object.keys(hot).length) {
+        entry.keys = hot;                       /* بازیابیِ موتور امتیاز همیشه ممکن است */
+        entry.extra = rest;                      /* بقیهٔ کلیدها، اگر جا شد */
+        entry.partial = true;
+        entry.keysOmitted = 'نسخهٔ کامل ' + kb(bytes) + ' است (سقف اسلات ' + kb(SLOT_BYTES) + ')؛ ' +
+          Object.keys(hot).length + ' کلیدِ داغ (پیش‌نویس/کارت/نتایج) کامل ذخیره شد' +
+          (Object.keys(rest).length ? ' و ' + Object.keys(rest).length + ' کلید دیگر هم.' : ' — بقیه فقط در فایل.');
+      } else {
+        entry.keysOmitted = 'حجم ' + kb(bytes) + ' از سقف ' + kb(SLOT_BYTES) + ' بیشتر است — فایل را نگه دار';
+      }
+    }
     const list = [entry].concat(readSlots()).slice(0, MAX_SLOTS);
     return { stored: writeSlots(list), entry: entry, bytes: bytes };
   }
@@ -164,10 +189,16 @@
               '<b>' + esc(s.atFa || s.at) + '</b> <span class="muted">' + esc(s.reason || 'دستی') + ' — ' +
               num(s.meta && s.meta.keyCount) + ' کلید، ' + kb(s.meta && s.meta.bytes) +
               (s.checksum ? '، ' + esc(s.checksum.algo) + ' ' + esc(String(s.checksum.sha256OfKeys).slice(0, 12)) : '') + '</span>' +
-              (s.keysOmitted ? '<div class="muted" style="color:#ffcf6b">' + esc(s.keysOmitted) + '</div>'
-                             : '<div style="margin-top:6px">' + btn('gab-use-' + i, 'بازگردانی این نسخه', 'btn sm') + '</div>') +
+              (s.keysOmitted ? '<div class="muted" style="color:#ffcf6b">' + esc(s.keysOmitted) + '</div>' : '') +
+              (s.keys ? '<div style="margin-top:6px">' + btn('gab-use-' + i, s.partial ? 'بازگردانی پیش‌نویس/کارت این نسخه' : 'بازگردانی این نسخه', 'btn sm') + '</div>' : '') +
               '</div>').join('')
           : '<p class="muted">هیچ. دکمهٔ «نگه‌داشتن روی این دستگاه» دو نسخهٔ آخر را نگه می‌دارد (تا ' + kb(SLOT_BYTES) + ' هر کدام).</p>')) +
+      card('☁️', 'بازیابی از ابر — بدون لینک تازه', 'همین دکمه', 
+        '<p class="muted" style="margin:0 0 10px">اگر نسخه‌ای روی <b>دستگاه دیگری</b> گرفته شده (مثلاً گوشی/تب دیگری که فقط همان‌جا «نگه‌داشتن روی این دستگاه» را زده‌اید)، این‌جا نشان داده نمی‌شود؛ اسلات‌ها عمداً ابری نمی‌شوند. ' +
+        'دو راه بدون هیچ لینک/آدرس تازه: <b>۱)</b> همان دستگاه را باز کنید و «گرفتن فایل نسخه» بزنید و همین فایل را این‌جا «بازگردانی از فایل» کنید — از این پس اعدادش در صف ابر می‌نشیند و روی همهٔ دستگاه‌ها می‌آید. ' +
+        '<b>۲)</b> همان دستگاه را یک‌بار باز کنید: نسخهٔ خودکارِ «پیش از بازگردانی» فقط با تیک «همه‌چیز» در فایل می‌آید، ولی دادهٔ اصلی <code>ga_score_draft</code>/<code>ga_scorecards</code> خودش پس از هر pull در صف ابر می‌نشیند.</p>' +
+        '<div class="muted" id="gab-queue" style="font-size:13px"></div>' +
+        '<div style="margin-top:10px">' + btn('gab-flush', '☁️ فرستادن هر چیزی که در صف مانده') + '</div>');
       card('ℹ️', 'زمان‌بندی ابری و ساعت مستقل اعضا', 'admin.puttclub.ir',
         '<p class="muted" style="margin:0 0 8px">اگر «پنل اعضا ساعت خودش را داشته باشد» در پنل عملیات روشن باشد، آکادمی جدا از سایت+فروشگاه و در ساعت خودش نسخه می‌گیرد؛ ' +
         'خاموش بودنش یعنی دقیقاً همان رفتار همیشگی (هر دو ساختار، یک اجرا). اجرای دستی فوری هم آن‌جا هست.</p>' +
@@ -184,6 +215,20 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
       APP.toast('فایل نسخهٔ ' + kb(snap.meta.bytes) + ' گرفته شد ✓ (' + snap.checksum.algo + ' ' + snap.checksum.sha256OfKeys.slice(0, 12) + '…)', 'green');
+    });
+
+    (function showQueue(){
+      const el = v.querySelector('#gab-queue'); if (!el) return;
+      let st = null; try { st = window.GA_CLOUD ? GA_CLOUD.status() : null; } catch (e) {}
+      let keys = []; try { keys = window.GA_CLOUD ? GA_CLOUD.dirty() : []; } catch (e) {}
+      el.innerHTML = keys.length
+        ? 'در صف: <b>' + num(keys.length) + '</b> بخش — ' + esc(keys.join('، ')) + (st && st.phase ? ' • وضعیت: ' + esc(st.phase) : '')
+        : 'صف خالی است — همهٔ تغییرهای این دستگاه در ابر هستند.' + (st && st.cards ? ' (' + num(st.cards) + ' کارت در ابر)' : '');
+    })();
+    const fl = v.querySelector('#gab-flush');
+    if (fl) fl.addEventListener('click', async () => {
+      try { const r = await GA_CLOUD.push('manual'); render(); APP.toast(r ? 'ارسال انجام شد ✓' : 'چیزی برای ارسال نبود', 'green'); }
+      catch (e) { APP.toast('ارسال نشد: ' + e.message, 'orange'); }
     });
 
     v.querySelector('#gab-slot').addEventListener('click', async () => {
@@ -230,7 +275,7 @@
       b.addEventListener('click', async () => {
         const word = prompt('برای بازگردانی نسخهٔ ' + (s.atFa || s.at) + ' کلمهٔ «بازگردانی» را تایپ کن:');
         if (!word || word.trim() !== 'بازگردانی') { APP.toast('بی‌خیال شد.', 'orange'); return; }
-        try { const r = await applySnapshot({ kind: KIND, version: 1, keys: s.keys, checksum: s.checksum }, { replace: false });
+        try { const r = await applySnapshot({ kind: KIND, version: 1, keys: Object.assign({}, s.keys, s.extra || {}), checksum: s.checksum }, { replace: false });
               APP.toast('نسخهٔ دستگاه بازگردانده شد ✓ ' + num(r.restored) + ' کلید', 'green'); if (APP.go) APP.go('backup'); }
         catch (e) { APP.toast('شدنی نشد: ' + e.message, 'red'); }
       }); });

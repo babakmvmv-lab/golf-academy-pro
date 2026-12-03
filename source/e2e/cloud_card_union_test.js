@@ -119,6 +119,30 @@ const t = (n, c, extra) => { c ? pass++ : fail++; console.log((c ? '  ✓ ' : ' 
   const after = Object.keys(JSON.parse(localStorage.getItem('ga_cloud_dirty') || '{}')).length;
   t('pull تکراری، صف ارسالِ الکی نمی‌سازد', after === before, { before, after });
 
+  console.log(`  (بلوک ۱) ${pass} PASS / ${fail} FAIL`);
+})();
+
+/* ═══ UNION_PUSH_GAP_V1 — پیش‌نویسِ فقط-محلی (مثلاً «روز ۲») پس از pull باید
+   در صف بماند و به ابر برسد. باگ واقعی: نسخهٔ ادغام‌شده به‌عنوان «هم‌تراز»
+   ثبت می‌شد و روز ۲ هرگز ارسال نمی‌شد. ═══════════════════════════════════ */
+(async () => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  await sleep(1500);   /* صبر تا بلوک ۱ (pull/push با fetch ساختگی) تمام شود */
+  localStorage.removeItem('ga_cloud_dirty');
+  SERVER.ga_score_draft = JSON.stringify({ 1011: { __meta: { name: 'X' },
+    7: { holes: {}, final: false, days: { 0: { holes: { 1: { s: 5 }, 2: { s: 5 } } } } } } });
+  localStorage.setItem('ga_score_draft', JSON.stringify({ 1011: { __meta: { name: 'X' },
+    7: { holes: {}, final: false, days: { 1: { holes: { 1: { s: 4 }, 2: { s: 4 } } } } } } }));
+  await GA_CLOUD.pull();
+  const after = JSON.parse(localStorage.getItem('ga_score_draft') || '{}');
+  t('UNION_PUSH_GAP: روز ۲ محلی پس از pull می‌ماند',
+    !!((after['1011']['7'].days || {})['1']), Object.keys(after['1011']['7'].days || {}));
+  t('UNION_PUSH_GAP: روز ۲ برای ارسال صف می‌شود',
+    (GA_CLOUD.dirty() || []).includes('ga_score_draft'), GA_CLOUD.dirty());
+  await GA_CLOUD.push('test');
+  const srv = JSON.parse(SERVER.ga_score_draft || '{}');
+  t('UNION_PUSH_GAP: روز ۲ در ابر نشست',
+    !!((srv['1011']['7'].days || {})['1']), Object.keys(srv['1011']['7'].days || {}));
   console.log(`\n${pass} PASS / ${fail} FAIL`);
   process.exit(fail ? 1 : 0);
 })();

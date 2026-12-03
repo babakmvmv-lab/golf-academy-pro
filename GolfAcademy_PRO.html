@@ -4731,8 +4731,17 @@ svg.leaflet-image-layer.leaflet-interactive path {
             var unionKey = (r.k === 'ga_scorecards' || r.k === 'ga_score_draft');
             if (localDirty && !unionKey) return; // خواندن، تأیید ارسال نیست؛ تغییرِ تأییدنشدهٔ گوشی را جایگزین نکن
             if (localDirty && unionKey) localDirty = undefined; /* برای ادغام پایین آزاد بگذار */
+            /* ═══ UNION_PUSH_GAP_V1 — ادغام‌شده هم باید فرستاده شود ══════════════════════
+               باگ «روز ۲ در ابر نیست»: برای کارت/پیش‌نویس، ادغامِ محلی+ابری در پایین
+               نوشته می‌شد و بعد همان نسخهٔ ادغام‌شده به‌عنوان «هم‌تراز با سرور» ثبت
+               می‌شد. نتیجه: بخشی که فقط روی همین دستگاه بود (مثلاً اعداد روز ۲) از
+               صف ارسال بیرون می‌افتاد و هرگز به ابر نمی‌رفت؛ فقط روز ۱ می‌ماند.
+               حالا خودِ ادغام تشخیص می‌دهد که نسخهٔ محلی چیزی دارد که ابر ندارد و
+               همان‌جا صفِ ارسال می‌سازد (unionScoreCards/unionScoreDraft → markDirty). */
             if (r.v && typeof r.v === 'object' && r.v.__del) delete synced[r.k];
-            else noteSynced(r.k, decode(r.v));
+            else if (!unionKey) noteSynced(r.k, decode(r.v));
+            /* برای کارت/پیش‌نویس، noteSynced بعد از ادغام (با نسخهٔ محلیِ ادغام‌شده)
+               انجام می‌شود تا مقایسهٔ «همان چیزی که فرستادیم» درست بماند. */
             // ردیفِ نشان‌دارِ حذف (tombstone): کلید محلی هم پاک می‌شود
             if (r.v && typeof r.v === 'object' && r.v.__del) {
               if (remoteNewer) {
@@ -4774,6 +4783,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
                دیگر) → همین‌جا نشسته و نمایش داده می‌شود. هیچ‌کدام دور ریخته نمی‌شوند. */
             if (r.k === 'ga_scorecards' && !stale) {
               try {
+                /* نسخهٔ خام ابری، پیش از ادغام — برای این‌که «هم‌تراز با سرور» فقط
+                   همان چیزی ثبت شود که واقعاً روی سرور است، نه نسخهٔ ادغام‌شده. */
+                var remoteCardsRaw = null;
+                try { remoteCardsRaw = JSON.stringify(typeof r.v === 'string' ? JSON.parse(r.v) : (r.v || [])); } catch (e) {}
                 var upCards = unionScoreCards(r.v, { nowIso: localStamp() });
                 if (upCards) {
                   var curCardsRaw = L.getItem('ga_scorecards');
@@ -4789,7 +4802,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
                   if (authorized && !sameLR && canWrite(r.k) && !d[r.k]) {
                     d[r.k] = localStamp();
                   }
-                  noteSynced(r.k, upCards.raw);
+                  /* ═══ UNION_PUSH_GAP_V1 ═══ هم‌ترازی = نسخهٔ سرور، نه نسخهٔ ادغام‌شده.
+                     با ثبت نسخهٔ ادغام‌شده اینجا، تفاوتِ محلی (مثلاً روز ۲) «ارسال‌شده»
+                     شمرده می‌شد و از صف بیرون می‌افتاد. */
+                  noteSynced(r.k, remoteCardsRaw !== null ? remoteCardsRaw : upCards.raw);
                   if (upCards.merged.length) lastCardsCount = upCards.merged.length;
                   return;
                 }
@@ -4818,7 +4834,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
                     sameDR = JSON.stringify(SL.sortObj(lv0)) === JSON.stringify(SL.sortObj(rv0));
                   } catch (e) {}
                   if (authorized && !sameDR && canWrite(r.k) && !d[r.k]) d[r.k] = localStamp();
-                  noteSynced(r.k, upDraft.raw);
+                  /* UNION_PUSH_GAP_V1 — همان قاعدهٔ کارت‌ها: هم‌ترازی با نسخهٔ ابری */
+                  noteSynced(r.k, remoteDraftRaw !== null ? remoteDraftRaw : upDraft.raw);
                   draftPulledAt = new Date().toISOString();
                   return;
                 }

@@ -56,6 +56,11 @@
 <b>اول همهٔ تب‌های پنل (puttclub.ir) را ببندید، بعد این صفحه را باز کنید.</b>
 </div>
 
+<div class="card" id="diag-card">
+<h2>وضعیت همین صفحه</h2>
+<div id="diag-out" class="meta">در حال بررسی…</div>
+</div>
+
 <div class="card">
 <h2>گام ۱ — بررسی حافظه</h2>
 <p>دکمه را بزنید. حافظهٔ محلی این مرورگر خوانده می‌شود و فقط <b>گزارش</b> نشان داده می‌شود.</p>
@@ -320,6 +325,65 @@ $('#btn-scan').addEventListener('click', function(){
   }, 60);
 });
 $('#btn-push').addEventListener('click', push);
+
+/* ─── تشخیص خودکار ───
+   اگر داده اینجا نیست، باید بفهمیم *چرا*: شاید مرورگر دیگری است،
+   شاید www در برابر بدون‌www، شاید حالت ناشناس، شاید حافظه پاک شده. */
+(function diagnose(){
+  var L = readAll();
+  var keys = Object.keys(L);
+  var gaKeys = keys.filter(function(k){ return k.indexOf('ga_')===0; });
+  var hasDraft = L['ga_score_draft'] != null;
+  var hasCards = L['ga_scorecards'] != null;
+  var nTours = 0, tourNames = [];
+  try{
+    var t = JSON.parse(L['ga_tournaments']||'[]');
+    nTours = Array.isArray(t) ? t.length : 0;
+    tourNames = (Array.isArray(t)?t:[]).slice(0,3).map(function(x){ return x && (x.name || (x.t && x.t[1])); });
+  }catch(e){}
+  var auth = !!L['pc_auth_v1'];
+
+  var rows = [];
+  rows.push('دامنهٔ این صفحه: <b>'+esc(location.host)+'</b>');
+  rows.push('مرورگر: '+esc(navigator.userAgent.slice(0,90)));
+  rows.push('تعداد کلیدهای پنل در این مرورگر: <b>'+fa(gaKeys.length)+'</b>');
+  if (nTours) rows.push('مسابقات در حافظه: <b>'+fa(nTours)+'</b>'+(tourNames.length?' — '+esc(tourNames.join('، ')):''));
+  rows.push('پیش‌نویس ضربه‌ها (ga_score_draft): <b>'+(hasDraft?'هست':'نیست')+'</b>');
+  rows.push('کارت‌های نهایی (ga_scorecards): <b>'+(hasCards?'هست':'نیست')+'</b>');
+  rows.push('نشست ورود (pc_auth_v1): <b>'+(auth?'هست':'نیست')+'</b>');
+
+  var advice = '';
+  if (!gaKeys.length){
+    advice = '<div class="card crit" style="margin:12px 0 0">'+
+      '<b>این مرورگر هیچ سابقه‌ای از پنل ندارد.</b><br><br>'+
+      'یعنی پنل هرگز در <b>همین</b> مرورگر باز نشده — یا حافظه‌اش پاک شده.<br><br>'+
+      '<b>احتمال‌های رایج:</b><ul>'+
+      '<li>پنل را در مرورگر دیگری (کروم، فایرفاکس) یا روی <b>گوشی دیگر</b> باز کرده‌اید</li>'+
+      '<li>حالت <b>ناشناس / Private</b> بوده (حافظه با بستن پاک می‌شود)</li>'+
+      '<li>در سافاری: تنظیمات ← سافاری ← «پاک کردن تاریخچه و داده‌ها»</li>'+
+      '<li>آدرس با <b>www</b> باز شده بود و داده زیر دامنهٔ دیگری ذخیره شده</li>'+
+      '</ul>'+
+      'همهٔ مرورگرها و دستگاه‌هایی که با آنها وارد پنل شده‌اید را امتحان کنید.</div>';
+  } else if (!hasDraft && !hasCards){
+    advice = '<div class="card warn" style="margin:12px 0 0">'+
+      'این مرورگر پنل را می‌شناسد ولی <b>هیچ پیش‌نویس یا کارتی</b> ندارد. '+
+      'یعنی ضربه‌ها جای دیگری وارد شده‌اند.</div>';
+  } else if (!(function(){
+      try{ var d=JSON.parse(L['ga_score_draft']||'{}');
+           var t=d[String(BID)]||d[BID]; if(!t) return false;
+           return Object.keys(t).some(function(p){
+             if(p==='__meta'||!t[p]) return false;
+             var dd=t[p].days&&t[p].days['1'];
+             return dd && Object.keys(dd.holes||{}).length>0; }); }catch(e){ return false; }
+    })()){
+    advice = '<div class="card warn" style="margin:12px 0 0">'+
+      'پیش‌نویس هست، ولی <b>هیچ ضربه‌ای برای روز دوم</b> در آن نیست — فقط روز اول.</div>';
+  } else {
+    advice = '<div class="card ok" style="margin:12px 0 0"><b>ضربه‌های روز دوم اینجاست.</b> '+
+      'دکمهٔ «بررسی» را بزنید تا فهرست را ببینید و به ابر بفرستید.</div>';
+  }
+  $('#diag-out').innerHTML = '<div style="font-size:12px;line-height:1.9">'+rows.join('<br>')+'</div>'+advice;
+})();
 </script>
 </body>
 </html>

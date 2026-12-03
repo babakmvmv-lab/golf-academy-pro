@@ -343,16 +343,38 @@
     for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
     return h.toString(36);
   }
+  /* ═══ TOUR_KEY_TRAP_V1 — رفع تکرار مسابقات (باگ ۱۲ آذر: ۱۲ مسابقه ← ۲۲ رکورد) ═══
+     پیش از این: ensureTourUids هش را داخل uid می‌نوشت (uid = 'L'+hash) و اینجا
+     'U' جلویش می‌گذاشت ⇒ کلید 'UL…' ؛ ولی همان مسابقه در رکوردی که هنوز uid نگرفته
+     کلیدش 'L'+hash بود. دو کلید برای یک مسابقه ⇒ ادغام هر دو را نگه می‌داشت و
+     آرایه هر بار بزرگ‌تر می‌شد. چون شناسهٔ مسابقه = ۱۰۰۰ + جایگاه آرایه، شناسه‌ها هم
+     جابه‌جا می‌شدند و نتایج/پیش‌نویس یتیم می‌ماندند (علت «روز دوم وارد نمی‌شود»).
+
+     اصلاح: پیشوندِ نوع جدا می‌شود؛ uidِ خودتولید هش‌محور (L…) هم به همان هشِ
+     نام+تاریخ نگاشت می‌شود. نتیجه: هر مسابقه همیشه **یک** کلید دارد. */
+  function uidIsHash(t) {
+    /* uidهایی که ensureTourUids ساخته: 'L' + djb2(نام|تاریخ) */
+    var u = String(t.uid || '');
+    if (!u || u.charAt(0) !== 'L' || u.length > 12) return false;
+    var name, date;
+    if (Array.isArray(t.t)) { name = t.t[1]; date = t.t[5]; }
+    else { name = t.name; date = t.date; }
+    var n = normText(name);
+    if (!n) return false;
+    return u.slice(1) === djb2(n + '|' + String(date || ''));
+  }
   function tourKeyOf(t) {
     if (!t || typeof t !== 'object') return '';
-    if (t.uid) return 'U' + String(t.uid);
     var name, date, lvl, course, holes;
     if (Array.isArray(t.t)) { name = t.t[1]; date = t.t[5]; lvl = t.t[2]; course = t.t[3]; holes = t.t[4]; }
     else { name = t.name; date = t.date; lvl = t.lvl; course = t.course; holes = t.holes; }
     var n = normText(name);
     if (!n) return '';
-    /* هویت = نام + تاریخ؛ ویرایش زمین/سطح/تعداد حفره نباید مسابقه را «دیگری» کند (وگرنه ادغام، رکورد تکراری می‌سازد). */
-    return 'L' + djb2(n + '|' + String(date || ''));
+    /* هویت = نام + تاریخ؛ ویرایش زمین/سطح/تعداد حفره نباید مسابقه را «دیگری» کند. */
+    var hashKey = 'L' + djb2(n + '|' + String(date || ''));
+    /* uidِ خودساخته (معادلِ همین هش) نباید کلید جدا بسازد */
+    if (!t.uid || uidIsHash(t)) return hashKey;
+    return 'U' + String(t.uid);
   }
   function parseTourList(x) {
     if (Array.isArray(x)) return x;
@@ -377,6 +399,57 @@
     pruneTourDel(b).forEach(function (d) { if (!out.some(function (x) { return x.k === d.k; })) out.push(d); });
     return pruneTourDel(out);
   }
+  /* ═══ TOUR_DEDUP_MERGE_V1 — خوددرمانیِ فهرست مسابقات (باگ ۱۲ آذر) ═══════════
+     ریشهٔ باگ: uidِ خودساخته ('L'+hash) کلید 'UL…' می‌ساخت در حالی که همان مسابقه
+     بدون uid کلید 'L…' داشت ⇒ ادغام هر دو را نگه می‌داشت و آرایه هر بار بزرگ‌تر
+     می‌شد. چون شناسهٔ مسابقه = ۱۰۰۰ + جایگاه آرایه، نتایج/پیش‌نویس یتیم می‌ماندند.
+
+     این تابع ادغام، علاوه بر اجتماع، رکوردهای تکراری را هم در هم می‌آمیزد و به هر
+     مسابقه یک tid پایدار می‌دهد. پس حتی اگر یک دستگاهِ قدیمی نسخهٔ تکراری را
+     دوباره بفرستد، در همان pull بعدی دوباره تمیز می‌شود. */
+  function tourIdentity(t) {
+    var name, date;
+    if (Array.isArray(t.t)) { name = t.t[1]; date = t.t[5]; }
+    else { name = t.name; date = t.date; }
+    var n = normText(name);
+    if (!n) return '';
+    /* هویت = نام + تاریخ + سطح (سطح را نگه می‌داریم تا «پات کلاب ۱» با تاریخ یکسان باشه) */
+    return n + '|' + String(date || '');
+  }
+  function tourRichness(t) {
+    var days = Array.isArray(t.days) ? t.days.length : 0;
+    var holes = Array.isArray(t.holeIds) ? t.holeIds.length : 0;
+    return days * 1000 + holes * 10 + Object.keys(t).length / 100;
+  }
+  function dedupeTours(list) {
+    var groups = [], index = {};
+    (Array.isArray(list) ? list : []).forEach(function (t) {
+      if (!t || typeof t !== 'object') return;
+      var id = tourIdentity(t);
+      if (!id) { groups.push({ id: null, items: [t] }); return; }
+      if (index[id] === undefined) { index[id] = groups.length; groups.push({ id: id, items: [] }); }
+      groups[index[id]].items.push(t);
+    });
+    var out = [];
+    groups.forEach(function (g) {
+      var items = g.items.slice().sort(function (a, b) { return tourRichness(b) - tourRichness(a); });
+      var base = JSON.parse(JSON.stringify(items[0] || {}));
+      /* فیلدهای غایب را از نسخه‌های دیگر پر کن (days / holeIds / uid / …) */
+      items.slice(1).forEach(function (t) {
+        Object.keys(t).forEach(function (k) {
+          var v = base[k];
+          var empty = v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+          if (empty) base[k] = JSON.parse(JSON.stringify(t[k]));
+        });
+      });
+      out.push(base);
+    });
+    /* tid پایدار: اگر نداشت، یک‌بار از جایگاه مهر می‌شود */
+    out.forEach(function (t, i) {
+      if (!(typeof t.tid === 'number' && t.tid >= 1000)) t.tid = 1000 + i;
+    });
+    return out;
+  }
   function mergeTourList(localRaw, remoteRaw, del) {
     var L = parseTourList(localRaw), R = parseTourList(remoteRaw), dead = {}, out = [], pos = {};
     (del || []).forEach(function (d) { if (d && d.k) dead[d.k] = 1; });
@@ -386,7 +459,8 @@
       if (pos[k] !== undefined) out[pos[k]] = t;      /* ویرایشِ همین دستگاه برنده است */
       else { pos[k] = out.length; out.push(t); }       /* مسابقه‌ای که فقط این دستگاه دارد */
     });
-    return JSON.stringify(out);
+    /* TOUR_DEDUP_MERGE_V1 — ادغام تکراری‌ها + مهر tid پایدار */
+    return JSON.stringify(dedupeTours(out));
   }
   /* آخرین مقدار شناخته‌شدهٔ سرور برای هر کلید (از pull یا تأیید ارسال). اگر کدی همان داده را
      فقط با ترتیب دیگری از کلیدها دوباره ذخیره کند (مثل ga_sp_sessions هنگام ورود مدیر)، تغییر
@@ -1421,6 +1495,10 @@
   /* API عمومی برای دیباگ و تست‌های e2e */
   window.GA_CLOUD = {
     status: function () { var out = JSON.parse(JSON.stringify(state)); out.pending = pendingKeys().length; return out; },
+    /* TOUR_DEDUP_MERGE_V1 — قلاب تست/تعمیر: ادغام و پاک‌سازی فهرست مسابقات */
+    dedupeTours: dedupeTours,
+    mergeTourList: mergeTourList,
+    tourKeyOf: tourKeyOf,
     pull: pull,
     push: push,
     wipeLocal: wipeLocal,

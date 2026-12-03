@@ -4100,16 +4100,38 @@ svg.leaflet-image-layer.leaflet-interactive path {
     for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
     return h.toString(36);
   }
+  /* ═══ TOUR_KEY_TRAP_V1 — رفع تکرار مسابقات (باگ ۱۲ آذر: ۱۲ مسابقه ← ۲۲ رکورد) ═══
+     پیش از این: ensureTourUids هش را داخل uid می‌نوشت (uid = 'L'+hash) و اینجا
+     'U' جلویش می‌گذاشت ⇒ کلید 'UL…' ؛ ولی همان مسابقه در رکوردی که هنوز uid نگرفته
+     کلیدش 'L'+hash بود. دو کلید برای یک مسابقه ⇒ ادغام هر دو را نگه می‌داشت و
+     آرایه هر بار بزرگ‌تر می‌شد. چون شناسهٔ مسابقه = ۱۰۰۰ + جایگاه آرایه، شناسه‌ها هم
+     جابه‌جا می‌شدند و نتایج/پیش‌نویس یتیم می‌ماندند (علت «روز دوم وارد نمی‌شود»).
+
+     اصلاح: پیشوندِ نوع جدا می‌شود؛ uidِ خودتولید هش‌محور (L…) هم به همان هشِ
+     نام+تاریخ نگاشت می‌شود. نتیجه: هر مسابقه همیشه **یک** کلید دارد. */
+  function uidIsHash(t) {
+    /* uidهایی که ensureTourUids ساخته: 'L' + djb2(نام|تاریخ) */
+    var u = String(t.uid || '');
+    if (!u || u.charAt(0) !== 'L' || u.length > 12) return false;
+    var name, date;
+    if (Array.isArray(t.t)) { name = t.t[1]; date = t.t[5]; }
+    else { name = t.name; date = t.date; }
+    var n = normText(name);
+    if (!n) return false;
+    return u.slice(1) === djb2(n + '|' + String(date || ''));
+  }
   function tourKeyOf(t) {
     if (!t || typeof t !== 'object') return '';
-    if (t.uid) return 'U' + String(t.uid);
     var name, date, lvl, course, holes;
     if (Array.isArray(t.t)) { name = t.t[1]; date = t.t[5]; lvl = t.t[2]; course = t.t[3]; holes = t.t[4]; }
     else { name = t.name; date = t.date; lvl = t.lvl; course = t.course; holes = t.holes; }
     var n = normText(name);
     if (!n) return '';
-    /* هویت = نام + تاریخ؛ ویرایش زمین/سطح/تعداد حفره نباید مسابقه را «دیگری» کند (وگرنه ادغام، رکورد تکراری می‌سازد). */
-    return 'L' + djb2(n + '|' + String(date || ''));
+    /* هویت = نام + تاریخ؛ ویرایش زمین/سطح/تعداد حفره نباید مسابقه را «دیگری» کند. */
+    var hashKey = 'L' + djb2(n + '|' + String(date || ''));
+    /* uidِ خودساخته (معادلِ همین هش) نباید کلید جدا بسازد */
+    if (!t.uid || uidIsHash(t)) return hashKey;
+    return 'U' + String(t.uid);
   }
   function parseTourList(x) {
     if (Array.isArray(x)) return x;
@@ -4134,6 +4156,57 @@ svg.leaflet-image-layer.leaflet-interactive path {
     pruneTourDel(b).forEach(function (d) { if (!out.some(function (x) { return x.k === d.k; })) out.push(d); });
     return pruneTourDel(out);
   }
+  /* ═══ TOUR_DEDUP_MERGE_V1 — خوددرمانیِ فهرست مسابقات (باگ ۱۲ آذر) ═══════════
+     ریشهٔ باگ: uidِ خودساخته ('L'+hash) کلید 'UL…' می‌ساخت در حالی که همان مسابقه
+     بدون uid کلید 'L…' داشت ⇒ ادغام هر دو را نگه می‌داشت و آرایه هر بار بزرگ‌تر
+     می‌شد. چون شناسهٔ مسابقه = ۱۰۰۰ + جایگاه آرایه، نتایج/پیش‌نویس یتیم می‌ماندند.
+
+     این تابع ادغام، علاوه بر اجتماع، رکوردهای تکراری را هم در هم می‌آمیزد و به هر
+     مسابقه یک tid پایدار می‌دهد. پس حتی اگر یک دستگاهِ قدیمی نسخهٔ تکراری را
+     دوباره بفرستد، در همان pull بعدی دوباره تمیز می‌شود. */
+  function tourIdentity(t) {
+    var name, date;
+    if (Array.isArray(t.t)) { name = t.t[1]; date = t.t[5]; }
+    else { name = t.name; date = t.date; }
+    var n = normText(name);
+    if (!n) return '';
+    /* هویت = نام + تاریخ + سطح (سطح را نگه می‌داریم تا «پات کلاب ۱» با تاریخ یکسان باشه) */
+    return n + '|' + String(date || '');
+  }
+  function tourRichness(t) {
+    var days = Array.isArray(t.days) ? t.days.length : 0;
+    var holes = Array.isArray(t.holeIds) ? t.holeIds.length : 0;
+    return days * 1000 + holes * 10 + Object.keys(t).length / 100;
+  }
+  function dedupeTours(list) {
+    var groups = [], index = {};
+    (Array.isArray(list) ? list : []).forEach(function (t) {
+      if (!t || typeof t !== 'object') return;
+      var id = tourIdentity(t);
+      if (!id) { groups.push({ id: null, items: [t] }); return; }
+      if (index[id] === undefined) { index[id] = groups.length; groups.push({ id: id, items: [] }); }
+      groups[index[id]].items.push(t);
+    });
+    var out = [];
+    groups.forEach(function (g) {
+      var items = g.items.slice().sort(function (a, b) { return tourRichness(b) - tourRichness(a); });
+      var base = JSON.parse(JSON.stringify(items[0] || {}));
+      /* فیلدهای غایب را از نسخه‌های دیگر پر کن (days / holeIds / uid / …) */
+      items.slice(1).forEach(function (t) {
+        Object.keys(t).forEach(function (k) {
+          var v = base[k];
+          var empty = v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+          if (empty) base[k] = JSON.parse(JSON.stringify(t[k]));
+        });
+      });
+      out.push(base);
+    });
+    /* tid پایدار: اگر نداشت، یک‌بار از جایگاه مهر می‌شود */
+    out.forEach(function (t, i) {
+      if (!(typeof t.tid === 'number' && t.tid >= 1000)) t.tid = 1000 + i;
+    });
+    return out;
+  }
   function mergeTourList(localRaw, remoteRaw, del) {
     var L = parseTourList(localRaw), R = parseTourList(remoteRaw), dead = {}, out = [], pos = {};
     (del || []).forEach(function (d) { if (d && d.k) dead[d.k] = 1; });
@@ -4143,7 +4216,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
       if (pos[k] !== undefined) out[pos[k]] = t;      /* ویرایشِ همین دستگاه برنده است */
       else { pos[k] = out.length; out.push(t); }       /* مسابقه‌ای که فقط این دستگاه دارد */
     });
-    return JSON.stringify(out);
+    /* TOUR_DEDUP_MERGE_V1 — ادغام تکراری‌ها + مهر tid پایدار */
+    return JSON.stringify(dedupeTours(out));
   }
   /* آخرین مقدار شناخته‌شدهٔ سرور برای هر کلید (از pull یا تأیید ارسال). اگر کدی همان داده را
      فقط با ترتیب دیگری از کلیدها دوباره ذخیره کند (مثل ga_sp_sessions هنگام ورود مدیر)، تغییر
@@ -5178,6 +5252,10 @@ svg.leaflet-image-layer.leaflet-interactive path {
   /* API عمومی برای دیباگ و تست‌های e2e */
   window.GA_CLOUD = {
     status: function () { var out = JSON.parse(JSON.stringify(state)); out.pending = pendingKeys().length; return out; },
+    /* TOUR_DEDUP_MERGE_V1 — قلاب تست/تعمیر: ادغام و پاک‌سازی فهرست مسابقات */
+    dedupeTours: dedupeTours,
+    mergeTourList: mergeTourList,
+    tourKeyOf: tourKeyOf,
     pull: pull,
     push: push,
     wipeLocal: wipeLocal,
@@ -6001,7 +6079,7 @@ window.IR_HOLIDAYS_1405 = IR_HOLIDAYS_1405;
     let ids = null;
     if (id >= 1000){
       try {
-        const ex = loadExtraTours()[id - 1000];
+        const ex = tourByTid(id);
         if (ex && Array.isArray(ex.holeIds) && ex.holeIds.length) ids = ex.holeIds;
       } catch(e){}
     } else {
@@ -6281,6 +6359,12 @@ window.IR_HOLIDAYS_1405 = IR_HOLIDAYS_1405;
         if (i > 0 && cmp(arr[i - 1], r) === 0) r.rank = arr[i - 1].rank;
         else r.rank = i + 1;
       });
+      /* ═══ RANK_NO_DATA_V1 — رتبه برای کسی که هیچ میدانی بازی نکرده معنا ندارد ═══
+         باگ ۱۲ آذر: در مسابقهٔ ۲۰ نفره که هنوز هیچ کارتی ثبت نشده بود، همه nH=0
+         و total=0 داشتند؛ cmp همه را «مساوی» می‌دید ⇒ همه rank=1 ⇒ همه 🥇 و
+         همه امتیاز نفر اول (۳۰). حالا هر کس nH=0 باشد rank=null می‌گیرد
+         (بی‌مدال، بی‌امتیاز) و در جدول با «—» نشان داده می‌شود. */
+      arr.forEach(r => { if (!r.nH) r.rank = null; });
       return arr;
     };
 
@@ -6362,7 +6446,7 @@ window.IR_HOLIDAYS_1405 = IR_HOLIDAYS_1405;
   function tourRuleOf(id){
     id = +id;
     if (id >= 1000){
-      try { const ex = loadExtraTours()[id - 1000]; return (ex && ex.rule === 'full') ? 'full' : 'normal'; } catch(e){}
+      try { const ex = tourByTid(id); return (ex && ex.rule === 'full') ? 'full' : 'normal'; } catch(e){}
     }
     return 'normal';
   }
@@ -6417,6 +6501,26 @@ window.IR_HOLIDAYS_1405 = IR_HOLIDAYS_1405;
   function savePrograms(a){ try { localStorage.setItem('ga_programs', JSON.stringify(a)); } catch(e){} }
   function loadDelActs(){ try { return JSON.parse(localStorage.getItem('ga_del_acts') || '[]'); } catch(e){ return []; } }
   function saveDelActs(a){ try { localStorage.setItem('ga_del_acts', JSON.stringify(a)); } catch(e){} }
+  /* ═══ TOUR_ID_V1 — شناسهٔ پایدار مسابقه ═════════════════════════════════════
+     پیش از این شناسهٔ مسابقهٔ سفارشی = ۱۰۰۰ + جایگاه آرایه بود. هر رکورد اضافه
+     (ادغام ابری/حذف/بازآرایی) شناسهٔ همهٔ مسابقات بعدی را جابه‌جا می‌کرد و نتایج،
+     پیش‌نویس و کارت‌ها یتیم می‌ماندند (باگ ۱۲ آذر: «روز دوم وارد نمی‌شود»).
+     حالا هر رکورد یک tid ثابت دارد؛ اگر نداشت، همان جایگاه یک‌بار به‌عنوان tid
+     مهر می‌شود (سازگار با دادهٔ قدیمی). جست‌وجو اول با tid و بعد با جایگاه. */
+  function tourIdOf(t, i){
+    const tid = t && typeof t === 'object' ? +t.tid : NaN;
+    return (Number.isFinite(tid) && tid >= 1000) ? tid : (1000 + i);
+  }
+  function tourByTid(tid){
+    tid = +tid;
+    const list = loadExtraTours();
+    let found = null;
+    list.forEach((t, i) => {
+      if (!found && t && typeof t === 'object' && tourIdOf(t, i) === tid) found = t;
+    });
+    return found;
+  }
+
   function loadExtraTours(){ try { const a = JSON.parse(localStorage.getItem('ga_tournaments') || '[]'); return Array.isArray(a) ? a.map(x => (x && typeof x === 'object' && Array.isArray(x.t)) ? Object.assign({}, x, { name: x.name !== undefined ? x.name : x.t[1], lvl: x.lvl !== undefined ? x.lvl : x.t[2], course: x.course !== undefined ? x.course : x.t[3], holes: x.holes !== undefined ? x.holes : x.t[4], date: x.date !== undefined ? x.date : x.t[5] }) : x) : []; } catch(e){ return []; } }
   /* امتیازهای ۴گانهٔ یک تورنمنت: [اول، دوم، سوم، شرکت] — از override/extra، وگرنه قوانین سطح */
   function prizesOf(t, rules){
@@ -6425,7 +6529,7 @@ window.IR_HOLIDAYS_1405 = IR_HOLIDAYS_1405;
     const def = rules[lvl] || rules[2] || [15,10,7,3];
     let p = null;
     if (id >= 1000){
-      const ex = loadExtraTours()[id - 1000];
+      const ex = tourByTid(id);
       if (ex) p = [ex.p1, ex.p2, ex.p3, ex.entry];
     } else {
       try {
@@ -7185,7 +7289,7 @@ window.IR_HOLIDAYS_1405 = IR_HOLIDAYS_1405;
           return attach(row, ov.days ? ov : t);
         }).concat(extra.tournaments.map((t, i) => {
           const n = (Array.isArray(t.holeIds) && t.holeIds.length) ? t.holeIds.length : +t.holes;
-          return attach([1000+i, t.name, +t.lvl, +t.course, n, t.date], t);
+          return attach([tourIdOf(t, i), t.name, +t.lvl, +t.course, n, t.date], t);
         }));
       })(),
       scorecards: genScorecards(players).concat(extra.scorecards.map(s => {
@@ -7376,7 +7480,7 @@ window.IR_HOLIDAYS_1405 = IR_HOLIDAYS_1405;
     loadDelActs, saveDelActs, loadExtraTours, prizesOf,
     parsOf, PAR_MAP, indexOf, INDEX_MAP, COURSE_INDEX, distancesOf, SCALE, scaleStep, scaleIndex, scaleVsPar, holeName, tourHoleIds, tourPars, tourDaysOf, isMultiDay, tourAllHoleIds, dayPars, dayParTotal, tourParTotal,
     tourPlayDays, tourPlayCount, dayIdxOf, dayKindOf, dayKindFa, DAY_KINDS, DAY_KIND_FA, tourAllDays,
-    tourHoleLayout, rankTournament, tourWithdrawn, isWithdrawn, withdrawInfo, setWithdrawn, loadCourseOverride, loadTourOverride, applyCourseOverrides,
+    tourIdOf, tourByTid, tourHoleLayout, rankTournament, tourWithdrawn, isWithdrawn, withdrawInfo, setWithdrawn, loadCourseOverride, loadTourOverride, applyCourseOverrides,
     courseIdOf, isArchivedCourse, courseRecords, courseById, createCourse, updateCourse, archiveCourse, restoreCourse,
     compute, careerStats, nationalPlaces, loadState, loadPlayers, loadCustomPlayers, customPlayerOffsets, loadPlayerUsers, savePlayerUsers,
     IR_HOLIDAYS, holidaysOf, isHoliday,
@@ -17338,7 +17442,8 @@ window.addEventListener('ga:brand-changed', function(){
     if (btn){ btn.disabled = true; btn.textContent = '⏳ در حال ساخت استوری…'; }
     const pars = (D.parsOf(t[3]) || []);
     const pr = D.prizesOf(t);
-    const ptsOfRank = k => k === 1 ? pr[0] : k === 2 ? pr[1] : k === 3 ? pr[2] : pr[3];
+    /* RANK_NO_DATA_V1 — رتبهٔ null (هیچ میدانی بازی نشده) امتیازی ندارد */
+    const ptsOfRank = k => (k == null) ? 0 : k === 1 ? pr[0] : k === 2 ? pr[1] : k === 3 ? pr[2] : pr[3];
     const nameOf = pid => { const s2 = String(pid); if (s2.startsWith('free:')) return s2.slice(5); const pl = gstate().S.players.find(p => p[0] === pid); return pl ? pl[1] : ('بازیکن ' + D.fa(pid)); };
     const fa = v => D.fa(v);
     const medals = [PC_MEDALS.html(1), PC_MEDALS.html(2), PC_MEDALS.html(3)];
@@ -17849,10 +17954,10 @@ window.addEventListener('ga:brand-changed', function(){
           c.fillStyle = 'rgba(255,255,255,.028)';
           rrect(58, yy - rowH + 18, W - 116, rowH - 8, 12); c.fill();
         }
-        const medal = r.rank <= 3 ? PC_MEDALS.html(r.rank) : null;
+        const medal = (r.rank != null && r.rank <= 3) ? PC_MEDALS.html(r.rank) : null;
         if (medal) txt(medal, W - 96, yy, 700, fs, GL);
         else txt(fa(r.rank), W - 96, yy, 700, fs, FG);
-        nameTxt(r.name, W - 300, yy, 380, fs, r.rank <= 3 ? '#ffffff' : FG);
+        nameTxt(r.name, W - 300, yy, 380, fs, (r.rank != null && r.rank <= 3) ? '#ffffff' : FG);
         txt(fa(r.total), 300, yy, 800, fs, GL);
         /* ستون ± : «−۱ · ۱/۹» با چیدمان دستی LTR — بدون برخورد و بدون جابه‌جایی علامت.
            PARTIAL_MARK: اگر کارت ناقص است، میدان‌های ثبت‌شده هم همان‌جا می‌آید. */
@@ -17916,7 +18021,8 @@ window.addEventListener('ga:brand-changed', function(){
     const pars = (D.parsOf(t[3]) || []);
     const tourPar = multi ? D.tourParTotal(t) : holeIds.reduce((a, h) => a + (pars[h-1] || 0), 0);
     const pr = D.prizesOf(t); /* امتیازهای طراحی‌شدهٔ مسابقه: اول/دوم/سوم/شرکت */
-    const ptsOfRank = k => k === 1 ? pr[0] : k === 2 ? pr[1] : k === 3 ? pr[2] : pr[3];
+    /* RANK_NO_DATA_V1 — رتبهٔ null (هیچ میدانی بازی نشده) امتیازی ندارد */
+    const ptsOfRank = k => (k == null) ? 0 : k === 1 ? pr[0] : k === 2 ? pr[1] : k === 3 ? pr[2] : pr[3];
     const nameOf = pid => {
       const s = String(pid);
       if (s.startsWith('free:')) return s.slice(5);
@@ -18029,11 +18135,11 @@ window.addEventListener('ga:brand-changed', function(){
           <button class="btn sm" id="tr-finall" style="background:linear-gradient(135deg,#1ebb8a,#15996f);color:#fff;font-weight:800">✅ ثبت نهایی ${D.fa(pend.length)} کارت</button>
         </div>` : ''}
         ${liveBar}
-        ${list.length ? `<div class="tr-podium" style="display:flex;gap:9px;justify-content:center;align-items:flex-end;margin:16px 0 6px">
-          ${[list[1], list[0], list[2]].filter(Boolean).map(r => {
+        ${list.some(r => r.rank != null) ? `<div class="tr-podium" style="display:flex;gap:9px;justify-content:center;align-items:flex-end;margin:16px 0 6px">
+          ${(() => { const rk = list.filter(r => r.rank != null); return [rk[1], rk[0], rk[2]].filter(Boolean); })().map(r => {
             const idx = list.indexOf(r);
             return `<div class="glass ${idx === 0 ? 'gold-border' : ''}" style="text-align:center;padding:${idx === 0 ? '20px 16px' : '14px 12px'};min-width:112px;border-radius:14px;transform:translateY(${idx === 0 ? '-8px' : '0'})">
-              <div style="font-size:${idx === 0 ? '30px' : '22px'}">${medals[r.rank - 1] || medals[idx]}</div>
+              <div style="font-size:${idx === 0 ? '30px' : '22px'}">${(r.rank != null && medals[r.rank - 1]) || medals[idx]}</div>
               <div style="font-weight:800;font-size:13px;margin-top:5px">${esc(r.name)}</div>
               <div style="font-size:19px;font-weight:900;margin-top:4px;direction:ltr">${D.fa(r.total)}</div>
               <div style="margin-top:4px">${diffChip(r.diff)}</div>
@@ -18071,7 +18177,7 @@ window.addEventListener('ga:brand-changed', function(){
                   ? `<span class="chip" style="font-size:9px;padding:1px 6px;background:rgba(212,175,55,.14);border:1px solid rgba(212,175,55,.4);color:var(--gold-l)">${D.fa(r.nH)}/${D.fa(dt.holeIds.length)}</span>`
                   : '<span class="chip green" style="font-size:9px;padding:1px 6px">✔</span>';
                 return `<tr>
-                  <td class="num">${medals[r.rank - 1] || D.fa(r.rank)}</td>
+                  <td class="num">${(r.rank != null && medals[r.rank - 1]) || (r.rank != null ? D.fa(r.rank) : '—')}</td>
                   <td>${esc(r.name)}${partial ? ' <span style="font-size:9.5px;color:var(--muted)">— در جریان</span>' : ''}</td>
                   <td class="num" style="font-weight:800">${D.fa(r.total)}</td>
                   <td class="num" style="color:var(--muted)">${D.fa(r.par)}</td>
@@ -18095,13 +18201,13 @@ window.addEventListener('ga:brand-changed', function(){
           <thead><tr><th style="width:54px">رتبه</th><th>بازیکن</th><th>میدان</th><th>${multi ? 'مجموع کل' : 'مجموع ضربه'}</th><th>${multi ? 'پار کل' : 'مجموع پار'}</th><th>نسبت به پار</th><th>امتیاز</th><th data-no-pdf style="width:158px">اقدام (بعد ثبت)</th></tr></thead>
           <tbody>
           ${list.map((r, i) => `<tr${i === 0 ? ' style="background:rgba(212,175,55,.06)"' : ''}>
-            <td style="text-align:center;font-weight:800">${medals[r.rank - 1] || D.fa(r.rank)}</td>
-            <td style="font-weight:${r.rank <= 3 ? 800 : 500}">${esc(r.name)}${r.free ? ' <span style="font-size:10px;color:var(--muted)">— بازیکن آزاد</span>' : ''}</td>
+            <td style="text-align:center;font-weight:800">${(r.rank != null && medals[r.rank - 1]) || (r.rank != null ? D.fa(r.rank) : '—')}</td>
+            <td style="font-weight:${(r.rank != null && r.rank <= 3) ? 800 : 500}">${esc(r.name)}${r.free ? ' <span style="font-size:10px;color:var(--muted)">— بازیکن آزاد</span>' : ''}</td>
             <td class="num" style="text-align:center">${D.fa(r.nH)}</td>
             <td class="num" style="text-align:center;font-weight:900">${D.fa(r.total)}</td>
             <td class="num" style="text-align:center;color:var(--muted)">${D.fa(r.par)}</td>
             <td style="text-align:center">${diffChip(r.diff)}</td>
-            <td style="text-align:center"><span class="chip ${r.rank <= 3 ? 'gold' : ''}" style="font-weight:800">${D.fa(r.pts)} امتیاز</span></td>
+            <td style="text-align:center"><span class="chip ${(r.rank != null && r.rank <= 3) ? 'gold' : ''}" style="font-weight:800">${r.pts ? D.fa(r.pts) + ' امتیاز' : '—'}</span></td>
             <td data-no-pdf style="text-align:center;white-space:nowrap">
               <button class="btn sm ghost" data-pen="${r.pid}" title="افزودن ضربه جریمه بعد از ثبت" style="font-size:10px;padding:4px 8px">⚠️ +جریمه</button>
               <button class="btn sm ghost" data-wd-set="${r.pid}" title="ثبت انصراف ${esc(r.name)}" style="font-size:10px;padding:4px 8px;color:#ffb0b0">✋ انصراف</button>
@@ -18250,7 +18356,7 @@ window.addEventListener('ga:brand-changed', function(){
             sub: esc(D.COURSE_NAME[dt.course] || '') + ' • ' + D.fa(dt.holeIds.length) + ' میدان • مجموع پار ' + D.fa(dt.par),
             table: { head: ['رتبه', 'بازیکن', 'ضربه', 'پار', 'نسبت به پار'],
               rows: dt.rows.map(r => [
-                r.withdrawn ? '<b>انصراف</b>' : (r.rank <= 3 ? '<b>' + medals[r.rank - 1] + '</b>' : '<b>' + D.fa(r.rank) + '</b>'),
+                r.withdrawn ? '<b>انصراف</b>' : (r.rank != null && r.rank <= 3 ? '<b>' + medals[r.rank - 1] + '</b>' : '<b>' + (r.rank != null ? D.fa(r.rank) : '—') + '</b>'),
                 '<b>' + esc(r.name) + '</b>' + (r.free ? ' <span style="font-size:8px;color:#8a97a6">(آزاد)</span>' : ''),
                 r.withdrawn ? '—' : D.fa(r.total), r.withdrawn ? '—' : D.fa(r.par),
                 r.withdrawn ? '—' : (r.diff === 0 ? 'E' : r.diff > 0 ? '+' + D.fa(r.diff) : '−' + D.fa(-r.diff))
@@ -18260,7 +18366,7 @@ window.addEventListener('ga:brand-changed', function(){
             sub: 'بر مبنای مجموع ضربه نسبت به پار',
             table: { head: ['رتبه', 'بازیکن', 'حفره', multi ? 'مجموع کل' : 'مجموع ضربه', 'مجموع پار', 'نسبت به پار', 'امتیاز'],
               rows: list.map(r => [
-                r.rank <= 3 ? '<b style="font-size:12px">' + medals[r.rank - 1] + '</b>' : '<b>' + D.fa(r.rank) + '</b>',
+                (r.rank != null && r.rank <= 3) ? '<b style="font-size:12px">' + medals[r.rank - 1] + '</b>' : '<b>' + (r.rank != null ? D.fa(r.rank) : '—') + '</b>',
                 '<b>' + esc(r.name) + '</b>' + (r.free ? ' <span style="font-size:8px;color:#8a97a6">(آزاد)</span>' : ''),
                 D.fa(r.nH), D.fa(r.total), D.fa(r.par),
                 r.diff === 0 ? 'E' : r.diff > 0 ? '+' + D.fa(r.diff) : '<span style="color:#7fd6b7;font-weight:800">−' + D.fa(-r.diff) + '</span>',
@@ -20501,13 +20607,17 @@ window.addEventListener('ga:brand-changed', function(){
   }
   function tourKeyOfLocal(t){
     if (!t || typeof t !== 'object') return '';
-    if (t.uid) return 'U' + String(t.uid);
     const n = String(t.name || '').replace(/\s+/g, ' ').trim().toLowerCase();
     if (!n) return '';
     let h = 5381;
     const s = n + '|' + String(t.date || '');
     for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
-    return 'L' + h.toString(36);
+    const hashKey = 'L' + h.toString(36);
+    /* TOUR_KEY_TRAP_V1 — uidِ هش‌محور نباید کلید جدا بسازد (ریشهٔ تکرار مسابقات) */
+    if (!t.uid) return hashKey;
+    const u = String(t.uid);
+    if (u.charAt(0) === 'L' && u.slice(1) === h.toString(36)) return hashKey;
+    return 'U' + u;
   }
   function newTourUid(){ return 'T' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function tourDelList(){

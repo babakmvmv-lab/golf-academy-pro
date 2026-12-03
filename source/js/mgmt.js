@@ -4499,7 +4499,8 @@
     if (btn){ btn.disabled = true; btn.textContent = '⏳ در حال ساخت استوری…'; }
     const pars = (D.parsOf(t[3]) || []);
     const pr = D.prizesOf(t);
-    const ptsOfRank = k => k === 1 ? pr[0] : k === 2 ? pr[1] : k === 3 ? pr[2] : pr[3];
+    /* RANK_NO_DATA_V1 — رتبهٔ null (هیچ میدانی بازی نشده) امتیازی ندارد */
+    const ptsOfRank = k => (k == null) ? 0 : k === 1 ? pr[0] : k === 2 ? pr[1] : k === 3 ? pr[2] : pr[3];
     const nameOf = pid => { const s2 = String(pid); if (s2.startsWith('free:')) return s2.slice(5); const pl = gstate().S.players.find(p => p[0] === pid); return pl ? pl[1] : ('بازیکن ' + D.fa(pid)); };
     const fa = v => D.fa(v);
     const medals = [PC_MEDALS.html(1), PC_MEDALS.html(2), PC_MEDALS.html(3)];
@@ -5010,10 +5011,10 @@
           c.fillStyle = 'rgba(255,255,255,.028)';
           rrect(58, yy - rowH + 18, W - 116, rowH - 8, 12); c.fill();
         }
-        const medal = r.rank <= 3 ? PC_MEDALS.html(r.rank) : null;
+        const medal = (r.rank != null && r.rank <= 3) ? PC_MEDALS.html(r.rank) : null;
         if (medal) txt(medal, W - 96, yy, 700, fs, GL);
         else txt(fa(r.rank), W - 96, yy, 700, fs, FG);
-        nameTxt(r.name, W - 300, yy, 380, fs, r.rank <= 3 ? '#ffffff' : FG);
+        nameTxt(r.name, W - 300, yy, 380, fs, (r.rank != null && r.rank <= 3) ? '#ffffff' : FG);
         txt(fa(r.total), 300, yy, 800, fs, GL);
         /* ستون ± : «−۱ · ۱/۹» با چیدمان دستی LTR — بدون برخورد و بدون جابه‌جایی علامت.
            PARTIAL_MARK: اگر کارت ناقص است، میدان‌های ثبت‌شده هم همان‌جا می‌آید. */
@@ -5077,7 +5078,8 @@
     const pars = (D.parsOf(t[3]) || []);
     const tourPar = multi ? D.tourParTotal(t) : holeIds.reduce((a, h) => a + (pars[h-1] || 0), 0);
     const pr = D.prizesOf(t); /* امتیازهای طراحی‌شدهٔ مسابقه: اول/دوم/سوم/شرکت */
-    const ptsOfRank = k => k === 1 ? pr[0] : k === 2 ? pr[1] : k === 3 ? pr[2] : pr[3];
+    /* RANK_NO_DATA_V1 — رتبهٔ null (هیچ میدانی بازی نشده) امتیازی ندارد */
+    const ptsOfRank = k => (k == null) ? 0 : k === 1 ? pr[0] : k === 2 ? pr[1] : k === 3 ? pr[2] : pr[3];
     const nameOf = pid => {
       const s = String(pid);
       if (s.startsWith('free:')) return s.slice(5);
@@ -5190,11 +5192,11 @@
           <button class="btn sm" id="tr-finall" style="background:linear-gradient(135deg,#1ebb8a,#15996f);color:#fff;font-weight:800">✅ ثبت نهایی ${D.fa(pend.length)} کارت</button>
         </div>` : ''}
         ${liveBar}
-        ${list.length ? `<div class="tr-podium" style="display:flex;gap:9px;justify-content:center;align-items:flex-end;margin:16px 0 6px">
-          ${[list[1], list[0], list[2]].filter(Boolean).map(r => {
+        ${list.some(r => r.rank != null) ? `<div class="tr-podium" style="display:flex;gap:9px;justify-content:center;align-items:flex-end;margin:16px 0 6px">
+          ${(() => { const rk = list.filter(r => r.rank != null); return [rk[1], rk[0], rk[2]].filter(Boolean); })().map(r => {
             const idx = list.indexOf(r);
             return `<div class="glass ${idx === 0 ? 'gold-border' : ''}" style="text-align:center;padding:${idx === 0 ? '20px 16px' : '14px 12px'};min-width:112px;border-radius:14px;transform:translateY(${idx === 0 ? '-8px' : '0'})">
-              <div style="font-size:${idx === 0 ? '30px' : '22px'}">${medals[r.rank - 1] || medals[idx]}</div>
+              <div style="font-size:${idx === 0 ? '30px' : '22px'}">${(r.rank != null && medals[r.rank - 1]) || medals[idx]}</div>
               <div style="font-weight:800;font-size:13px;margin-top:5px">${esc(r.name)}</div>
               <div style="font-size:19px;font-weight:900;margin-top:4px;direction:ltr">${D.fa(r.total)}</div>
               <div style="margin-top:4px">${diffChip(r.diff)}</div>
@@ -5232,7 +5234,7 @@
                   ? `<span class="chip" style="font-size:9px;padding:1px 6px;background:rgba(212,175,55,.14);border:1px solid rgba(212,175,55,.4);color:var(--gold-l)">${D.fa(r.nH)}/${D.fa(dt.holeIds.length)}</span>`
                   : '<span class="chip green" style="font-size:9px;padding:1px 6px">✔</span>';
                 return `<tr>
-                  <td class="num">${medals[r.rank - 1] || D.fa(r.rank)}</td>
+                  <td class="num">${(r.rank != null && medals[r.rank - 1]) || (r.rank != null ? D.fa(r.rank) : '—')}</td>
                   <td>${esc(r.name)}${partial ? ' <span style="font-size:9.5px;color:var(--muted)">— در جریان</span>' : ''}</td>
                   <td class="num" style="font-weight:800">${D.fa(r.total)}</td>
                   <td class="num" style="color:var(--muted)">${D.fa(r.par)}</td>
@@ -5256,13 +5258,13 @@
           <thead><tr><th style="width:54px">رتبه</th><th>بازیکن</th><th>میدان</th><th>${multi ? 'مجموع کل' : 'مجموع ضربه'}</th><th>${multi ? 'پار کل' : 'مجموع پار'}</th><th>نسبت به پار</th><th>امتیاز</th><th data-no-pdf style="width:158px">اقدام (بعد ثبت)</th></tr></thead>
           <tbody>
           ${list.map((r, i) => `<tr${i === 0 ? ' style="background:rgba(212,175,55,.06)"' : ''}>
-            <td style="text-align:center;font-weight:800">${medals[r.rank - 1] || D.fa(r.rank)}</td>
-            <td style="font-weight:${r.rank <= 3 ? 800 : 500}">${esc(r.name)}${r.free ? ' <span style="font-size:10px;color:var(--muted)">— بازیکن آزاد</span>' : ''}</td>
+            <td style="text-align:center;font-weight:800">${(r.rank != null && medals[r.rank - 1]) || (r.rank != null ? D.fa(r.rank) : '—')}</td>
+            <td style="font-weight:${(r.rank != null && r.rank <= 3) ? 800 : 500}">${esc(r.name)}${r.free ? ' <span style="font-size:10px;color:var(--muted)">— بازیکن آزاد</span>' : ''}</td>
             <td class="num" style="text-align:center">${D.fa(r.nH)}</td>
             <td class="num" style="text-align:center;font-weight:900">${D.fa(r.total)}</td>
             <td class="num" style="text-align:center;color:var(--muted)">${D.fa(r.par)}</td>
             <td style="text-align:center">${diffChip(r.diff)}</td>
-            <td style="text-align:center"><span class="chip ${r.rank <= 3 ? 'gold' : ''}" style="font-weight:800">${D.fa(r.pts)} امتیاز</span></td>
+            <td style="text-align:center"><span class="chip ${(r.rank != null && r.rank <= 3) ? 'gold' : ''}" style="font-weight:800">${r.pts ? D.fa(r.pts) + ' امتیاز' : '—'}</span></td>
             <td data-no-pdf style="text-align:center;white-space:nowrap">
               <button class="btn sm ghost" data-pen="${r.pid}" title="افزودن ضربه جریمه بعد از ثبت" style="font-size:10px;padding:4px 8px">⚠️ +جریمه</button>
               <button class="btn sm ghost" data-wd-set="${r.pid}" title="ثبت انصراف ${esc(r.name)}" style="font-size:10px;padding:4px 8px;color:#ffb0b0">✋ انصراف</button>
@@ -5411,7 +5413,7 @@
             sub: esc(D.COURSE_NAME[dt.course] || '') + ' • ' + D.fa(dt.holeIds.length) + ' میدان • مجموع پار ' + D.fa(dt.par),
             table: { head: ['رتبه', 'بازیکن', 'ضربه', 'پار', 'نسبت به پار'],
               rows: dt.rows.map(r => [
-                r.withdrawn ? '<b>انصراف</b>' : (r.rank <= 3 ? '<b>' + medals[r.rank - 1] + '</b>' : '<b>' + D.fa(r.rank) + '</b>'),
+                r.withdrawn ? '<b>انصراف</b>' : (r.rank != null && r.rank <= 3 ? '<b>' + medals[r.rank - 1] + '</b>' : '<b>' + (r.rank != null ? D.fa(r.rank) : '—') + '</b>'),
                 '<b>' + esc(r.name) + '</b>' + (r.free ? ' <span style="font-size:8px;color:#8a97a6">(آزاد)</span>' : ''),
                 r.withdrawn ? '—' : D.fa(r.total), r.withdrawn ? '—' : D.fa(r.par),
                 r.withdrawn ? '—' : (r.diff === 0 ? 'E' : r.diff > 0 ? '+' + D.fa(r.diff) : '−' + D.fa(-r.diff))
@@ -5421,7 +5423,7 @@
             sub: 'بر مبنای مجموع ضربه نسبت به پار',
             table: { head: ['رتبه', 'بازیکن', 'حفره', multi ? 'مجموع کل' : 'مجموع ضربه', 'مجموع پار', 'نسبت به پار', 'امتیاز'],
               rows: list.map(r => [
-                r.rank <= 3 ? '<b style="font-size:12px">' + medals[r.rank - 1] + '</b>' : '<b>' + D.fa(r.rank) + '</b>',
+                (r.rank != null && r.rank <= 3) ? '<b style="font-size:12px">' + medals[r.rank - 1] + '</b>' : '<b>' + (r.rank != null ? D.fa(r.rank) : '—') + '</b>',
                 '<b>' + esc(r.name) + '</b>' + (r.free ? ' <span style="font-size:8px;color:#8a97a6">(آزاد)</span>' : ''),
                 D.fa(r.nH), D.fa(r.total), D.fa(r.par),
                 r.diff === 0 ? 'E' : r.diff > 0 ? '+' + D.fa(r.diff) : '<span style="color:#7fd6b7;font-weight:800">−' + D.fa(-r.diff) + '</span>',
@@ -7662,13 +7664,17 @@
   }
   function tourKeyOfLocal(t){
     if (!t || typeof t !== 'object') return '';
-    if (t.uid) return 'U' + String(t.uid);
     const n = String(t.name || '').replace(/\s+/g, ' ').trim().toLowerCase();
     if (!n) return '';
     let h = 5381;
     const s = n + '|' + String(t.date || '');
     for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
-    return 'L' + h.toString(36);
+    const hashKey = 'L' + h.toString(36);
+    /* TOUR_KEY_TRAP_V1 — uidِ هش‌محور نباید کلید جدا بسازد (ریشهٔ تکرار مسابقات) */
+    if (!t.uid) return hashKey;
+    const u = String(t.uid);
+    if (u.charAt(0) === 'L' && u.slice(1) === h.toString(36)) return hashKey;
+    return 'U' + u;
   }
   function newTourUid(){ return 'T' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function tourDelList(){

@@ -432,7 +432,7 @@
     let ids = null;
     if (id >= 1000){
       try {
-        const ex = loadExtraTours()[id - 1000];
+        const ex = tourByTid(id);
         if (ex && Array.isArray(ex.holeIds) && ex.holeIds.length) ids = ex.holeIds;
       } catch(e){}
     } else {
@@ -712,6 +712,12 @@
         if (i > 0 && cmp(arr[i - 1], r) === 0) r.rank = arr[i - 1].rank;
         else r.rank = i + 1;
       });
+      /* ═══ RANK_NO_DATA_V1 — رتبه برای کسی که هیچ میدانی بازی نکرده معنا ندارد ═══
+         باگ ۱۲ آذر: در مسابقهٔ ۲۰ نفره که هنوز هیچ کارتی ثبت نشده بود، همه nH=0
+         و total=0 داشتند؛ cmp همه را «مساوی» می‌دید ⇒ همه rank=1 ⇒ همه 🥇 و
+         همه امتیاز نفر اول (۳۰). حالا هر کس nH=0 باشد rank=null می‌گیرد
+         (بی‌مدال، بی‌امتیاز) و در جدول با «—» نشان داده می‌شود. */
+      arr.forEach(r => { if (!r.nH) r.rank = null; });
       return arr;
     };
 
@@ -793,7 +799,7 @@
   function tourRuleOf(id){
     id = +id;
     if (id >= 1000){
-      try { const ex = loadExtraTours()[id - 1000]; return (ex && ex.rule === 'full') ? 'full' : 'normal'; } catch(e){}
+      try { const ex = tourByTid(id); return (ex && ex.rule === 'full') ? 'full' : 'normal'; } catch(e){}
     }
     return 'normal';
   }
@@ -848,6 +854,26 @@
   function savePrograms(a){ try { localStorage.setItem('ga_programs', JSON.stringify(a)); } catch(e){} }
   function loadDelActs(){ try { return JSON.parse(localStorage.getItem('ga_del_acts') || '[]'); } catch(e){ return []; } }
   function saveDelActs(a){ try { localStorage.setItem('ga_del_acts', JSON.stringify(a)); } catch(e){} }
+  /* ═══ TOUR_ID_V1 — شناسهٔ پایدار مسابقه ═════════════════════════════════════
+     پیش از این شناسهٔ مسابقهٔ سفارشی = ۱۰۰۰ + جایگاه آرایه بود. هر رکورد اضافه
+     (ادغام ابری/حذف/بازآرایی) شناسهٔ همهٔ مسابقات بعدی را جابه‌جا می‌کرد و نتایج،
+     پیش‌نویس و کارت‌ها یتیم می‌ماندند (باگ ۱۲ آذر: «روز دوم وارد نمی‌شود»).
+     حالا هر رکورد یک tid ثابت دارد؛ اگر نداشت، همان جایگاه یک‌بار به‌عنوان tid
+     مهر می‌شود (سازگار با دادهٔ قدیمی). جست‌وجو اول با tid و بعد با جایگاه. */
+  function tourIdOf(t, i){
+    const tid = t && typeof t === 'object' ? +t.tid : NaN;
+    return (Number.isFinite(tid) && tid >= 1000) ? tid : (1000 + i);
+  }
+  function tourByTid(tid){
+    tid = +tid;
+    const list = loadExtraTours();
+    let found = null;
+    list.forEach((t, i) => {
+      if (!found && t && typeof t === 'object' && tourIdOf(t, i) === tid) found = t;
+    });
+    return found;
+  }
+
   function loadExtraTours(){ try { const a = JSON.parse(localStorage.getItem('ga_tournaments') || '[]'); return Array.isArray(a) ? a.map(x => (x && typeof x === 'object' && Array.isArray(x.t)) ? Object.assign({}, x, { name: x.name !== undefined ? x.name : x.t[1], lvl: x.lvl !== undefined ? x.lvl : x.t[2], course: x.course !== undefined ? x.course : x.t[3], holes: x.holes !== undefined ? x.holes : x.t[4], date: x.date !== undefined ? x.date : x.t[5] }) : x) : []; } catch(e){ return []; } }
   /* امتیازهای ۴گانهٔ یک تورنمنت: [اول، دوم، سوم، شرکت] — از override/extra، وگرنه قوانین سطح */
   function prizesOf(t, rules){
@@ -856,7 +882,7 @@
     const def = rules[lvl] || rules[2] || [15,10,7,3];
     let p = null;
     if (id >= 1000){
-      const ex = loadExtraTours()[id - 1000];
+      const ex = tourByTid(id);
       if (ex) p = [ex.p1, ex.p2, ex.p3, ex.entry];
     } else {
       try {
@@ -1616,7 +1642,7 @@
           return attach(row, ov.days ? ov : t);
         }).concat(extra.tournaments.map((t, i) => {
           const n = (Array.isArray(t.holeIds) && t.holeIds.length) ? t.holeIds.length : +t.holes;
-          return attach([1000+i, t.name, +t.lvl, +t.course, n, t.date], t);
+          return attach([tourIdOf(t, i), t.name, +t.lvl, +t.course, n, t.date], t);
         }));
       })(),
       scorecards: genScorecards(players).concat(extra.scorecards.map(s => {
@@ -1807,7 +1833,7 @@
     loadDelActs, saveDelActs, loadExtraTours, prizesOf,
     parsOf, PAR_MAP, indexOf, INDEX_MAP, COURSE_INDEX, distancesOf, SCALE, scaleStep, scaleIndex, scaleVsPar, holeName, tourHoleIds, tourPars, tourDaysOf, isMultiDay, tourAllHoleIds, dayPars, dayParTotal, tourParTotal,
     tourPlayDays, tourPlayCount, dayIdxOf, dayKindOf, dayKindFa, DAY_KINDS, DAY_KIND_FA, tourAllDays,
-    tourHoleLayout, rankTournament, tourWithdrawn, isWithdrawn, withdrawInfo, setWithdrawn, loadCourseOverride, loadTourOverride, applyCourseOverrides,
+    tourIdOf, tourByTid, tourHoleLayout, rankTournament, tourWithdrawn, isWithdrawn, withdrawInfo, setWithdrawn, loadCourseOverride, loadTourOverride, applyCourseOverrides,
     courseIdOf, isArchivedCourse, courseRecords, courseById, createCourse, updateCourse, archiveCourse, restoreCourse,
     compute, careerStats, nationalPlaces, loadState, loadPlayers, loadCustomPlayers, customPlayerOffsets, loadPlayerUsers, savePlayerUsers,
     IR_HOLIDAYS, holidaysOf, isHoliday,

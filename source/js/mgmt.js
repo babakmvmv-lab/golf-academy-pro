@@ -4118,7 +4118,13 @@
       const lst = extraCards();
       const i = lst.findIndex(c => c.tour === t[0] && c.pid === pid && (multi ? (+c.day || 0) === di : true));
       const card = multi ? { tour: t[0], pid, day: di, strokes } : { tour: t[0], pid, strokes };
-      if (i >= 0) lst[i] = Object.assign({}, lst[i], card); else lst.push(card);
+      if (i >= 0){
+        /* اگر مقدار عوض نشده، مهر زمانی را جلو نبر (وگرنه ادغام الکی «تازه» می‌شود) */
+        const same = JSON.stringify(lst[i].strokes || {}) === JSON.stringify(strokes);
+        if (!same) lst[i] = Object.assign({}, lst[i], card, { t: scoreStamp() });
+      } else {
+        lst.push(Object.assign({}, card, { t: scoreStamp() }));
+      }
       saveCards(lst);
       wrote = true;
     });
@@ -4287,7 +4293,7 @@
     if (i >= 0){
       const st = {};
       Object.entries(holes).forEach(([h, e]) => { st[h] = e.s + (e.pen || 0); });
-      lst[i].strokes = st; saveCards(lst);
+      lst[i].strokes = st; lst[i].t = scoreStamp(); saveCards(lst);
     }
     syncResultsFromCards(t);
     return true;
@@ -5450,6 +5456,73 @@
   }
 
 
+  /* ═══ CARD_TO_DRAFT_V1 — اعداد ثبت‌شده داخل اسکورکارت دیده می‌شوند ═══════════
+     باگ ۱۲ آذر (خواستهٔ صریح کاربر): «روز اول در گزارش‌ها هست، ولی وارد اسکورکارت
+     می‌شوم، در هر میدان عددی نیست».
+     ریشه: ویزارد فقط از پیش‌نویس (ga_score_draft) می‌خواند، در حالی که اعدادِ
+     «ثبت نهایی‌شده» در ga_scorecards هستند. هر دستگاه تازه یا هر بار که پیش‌نویس
+     پاک/جابه‌جا می‌شد، ویزارد خالی می‌شد، در حالی که گزارش پر بود.
+     حالا هر کارتِ نهایی که در پیش‌نویس نیست، «بذرِ» همان روز می‌شود:
+       • حفره‌هایش با همان ضربه پر می‌شوند (قابل ویرایش، بدون تغییرِ ناخواسته)
+       • final همان روز نشانه می‌خورد تا «ثبت نهایی» دوباره لازم نباشد
+       • به‌عنوان پیش‌نویس ذخیره نمی‌شود؛ فقط در حافظه ساخته می‌شود و اولین
+         ویرایشِ واقعی آن را (با مهر زمانی تازه) به ابر می‌فرستد.
+     اگر بعداً «ثبت نهایی» زده شود، همان کارت به‌روزرسانی می‌شود (نه کارت دوم). */
+  function cardDraftShape(card){
+    const holes = {};
+    Object.entries(card.strokes || {}).forEach(([h, v]) => {
+      const n = +v;
+      if (!Number.isFinite(n) || n <= 0) return;
+      holes[h] = { s: n, pen: 0, note: '' };
+    });
+    return holes;
+  }
+  function seedDraftFromCards(t, draftAll){
+    const tid = t[0];
+    const cards = extraCards().filter(c => c && +c.tour === +tid);
+    if (!cards.length) return 0;
+    const multi = isMulti(t);
+    const days = D.tourDaysOf(t) || [];
+    draftAll[tid] = draftAll[tid] || {};
+    let seeded = 0;
+    cards.forEach(c => {
+      const pid = String(c.pid);
+      if (pid === '__meta') return;
+      const di = multi ? Math.max(0, Math.min(Math.max(0, days.length - 1), (+c.day || 0))) : 0;
+      const daySet = {};
+      (multi ? (days[di] ? days[di].holeIds : []) : (D.tourHoleIds ? D.tourHoleIds(t) : [])).forEach(h => { daySet[String(h)] = 1; });
+      const holes = cardDraftShape(c);
+      const own = {};
+      Object.keys(holes).forEach(h => { if (!multi || daySet[String(h)]) own[h] = holes[h]; });
+      if (!Object.keys(own).length) return;
+      const root = draftAll[tid][pid] || (draftAll[tid][pid] = { holes: {}, final: false });
+      let target;
+      if (multi){
+        root.days = root.days || {};
+        target = root.days[di] || (root.days[di] = { holes: {} });
+        target.holes = target.holes || {};
+        root.finalDays = root.finalDays || {};
+      } else {
+        target = root;
+        target.holes = target.holes || {};
+      }
+      let added = 0;
+      Object.keys(own).forEach(h => {
+        if (target.holes[h] && Number.isFinite(+target.holes[h].s) && +target.holes[h].s > 0) return; /* پیش‌نویسِ تازه‌تر مقدم است */
+        target.holes[h] = own[h];
+        added++;
+      });
+      /* کارتْ نهایی است ⇒ آن روز «ثبت نهایی» است (مگر پیش‌نویس صریحاً بگوید نه) */
+      if (multi){
+        if (root.finalDays[di] === undefined) root.finalDays[di] = true;
+        root.final = days.every((_x, i) => !!root.finalDays[i]);
+      } else if (root.final !== true && root.final !== false) {
+        root.final = true;
+      }
+      if (added) seeded += added;
+    });
+    return seeded;
+  }
   function openScoreWizard(t){
     /* 🕒 ساعت شروع = نخستین باری که اسکورکارت این مسابقه باز می‌شود */
     const _dA = scDraftLoad();
@@ -5459,6 +5532,8 @@
     if (_dA[t[0]].__meta.name && _dA[t[0]].__meta.name !== t[1]){ _dA[t[0]] = { __meta: {} }; }
     _dA[t[0]].__meta.name = t[1];
     if (!_dA[t[0]].__meta.startedAt){ _dA[t[0]].__meta.startedAt = new Date().toISOString(); }
+    /* CARD_TO_DRAFT_V1 — اعداد ثبت‌نهایی‌شده هم داخل ویزارد دیده شوند */
+    try { seedDraftFromCards(t, _dA); } catch(e){ console.error('CARD_TO_DRAFT_FAIL', e); }
     scDraftSave(_dA);
     let w = $('#score-wizard');
     if (!w){
@@ -5631,6 +5706,17 @@
       return s2;
     }
 
+    /* SCORE_SYNC_BADGE_V1 — کاربر باید ببیند «این عدد در ابر هست یا نه» */
+    function syncBadge(){
+      try {
+        if (!window.GA_CLOUD || typeof GA_CLOUD.status !== 'function') return '';
+        const st = GA_CLOUD.status();
+        if (st.scorePending) return `<span class="chip gold" style="font-size:9.5px" title="در حال ارسال به ابر">⏳ ${D.fa(st.pending)} در صف ارسال</span>`;
+        if (st.cards) return `<span class="chip green" style="font-size:9.5px" title="آخرین وضعیت همگام‌سازی">☁️ ${D.fa(st.cards)} کارت در ابر</span>`;
+        if (st.err) return `<span class="chip" style="font-size:9.5px;background:rgba(229,57,53,.12);color:#ffb0b0" title="${esc(st.err)}">⚠️ ارسال نشد</span>`;
+      } catch(e){}
+      return '';
+    }
     function headerHtml(){
       const done = playersOf().filter(p => draftFor(p.pid).final).length;
       return `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line-soft);background:rgba(255,255,255,.02)">
@@ -5644,6 +5730,7 @@
         </select>` : ''}
         <div style="display:flex;align-items:center;gap:6px">
           <span class="chip ${done ? 'green' : 'gold'}" style="font-size:10.5px">${D.fa(done)} کارت</span>
+          ${syncBadge()}
           <button class="btn sm ghost sw-mini" id="sw-peek" title="جدول اسکورکارت (نمایش)">👁 جدول</button>
           <button class="btn sm sw-mini" id="sw-report" style="background:linear-gradient(135deg,var(--gold),#b08a28);color:#1a1407;font-weight:800" title="ثبت نهایی و گزارش پایانی مسابقه">🏁 گزارش مسابقه</button>
         </div>
@@ -5776,9 +5863,15 @@
               const daySet = {};
               holeIdsOfDay().forEach(h => { daySet[String(h)] = 1; });
               Object.keys(strokes).forEach(hk => { if (!daySet[String(hk)]) delete strokes[hk]; });
-              lst[i].strokes = strokes; saveCards(lst);
+              lst[i].strokes = strokes; lst[i].t = scoreStamp(); saveCards(lst);
             }
           }
+          /* SCORE_PUSH_NOW_V1 — هر عددی که وارد می‌شود، بی‌درنگ به ابر می‌رود
+             (نه فقط در حافظهٔ مرورگر/گوشی). clamp: ارسال دسته‌ای در پس‌زمینه ادامه دارد. */
+          try {
+            if (window.GA_CLOUD && GA_CLOUD.push) GA_CLOUD.push('score-now');
+            window.dispatchEvent(new CustomEvent('ga-score-saved', { detail: { tour: t[0], pid: state.pid, hole: state.hole } }));
+          } catch(e){}
           APP.toast(`${holeName(state.hole)} ثبت شد ✓`, 'green');
           state = { step: 1, pid: null, hole: null, day: dayIdx }; /* طبق خواسته: برگشت به لیست بازیکن */
           render();
@@ -7798,7 +7891,41 @@
       A.accounts.save(list.map(x => x.id === rec.id ? Object.assign({}, x, { name: full }) : x));
     } catch(e){}
   }
-  function saveCards(a){ try{ localStorage.setItem('ga_scorecards', JSON.stringify(a)); }catch(e){} }
+  /* SCORE_STAMP_V1 — مهر زمانی «ضربه» با ساعت سرور (اگر ابر در دسترس باشد).
+     برای ادغام چنددستگاهی لازم است: نسخهٔ تازه‌تر همان کارت برنده می‌شود. */
+  function scoreStamp(){
+    try {
+      if (window.GA_CLOUD && typeof GA_CLOUD.nowIso === 'function') return GA_CLOUD.nowIso();
+      var off = 0;
+      try { off = Number(JSON.parse(localStorage.getItem('ga_clock_offset') || '0')) || 0; } catch(e){}
+      return new Date(Date.now() + off).toISOString();
+    } catch(e){ return new Date().toISOString(); }
+  }
+  /* CARD_DEDUPE_WRITE_V1 — نوشتن کارت‌ها همیشه یکتا (مسابقه،بازیکن،روز) است.
+     این یک تور ایمنی است: حتی اگر جایی کارت تکراری ساخته شود، ذخیره‌سازی آن را
+     جمع می‌کند تا گزارش/ادغام ابری دو بار نشمارد. */
+  function cardsUniq(list){
+    var out = [], pos = {};
+    (Array.isArray(list) ? list : []).forEach(function(c){
+      if (!c || c.tour == null || c.pid == null) return;
+      var day = (c.day == null || !isFinite(+c.day)) ? 0 : +c.day;
+      var k = String(c.tour) + '|' + String(c.pid) + '|' + day;
+      var row = (c.day == null) ? c : Object.assign({}, c, { day: day });
+      if (pos[k] === undefined){ pos[k] = out.length; out.push(row); }
+      else out[pos[k]] = row;
+    });
+    return out;
+  }
+  function saveCards(a){
+    var list = cardsUniq(a);
+    /* کارت‌های حذف‌شده صریحاً (نتایج پاک‌شده) دوباره نوشته نمی‌شوند */
+    try {
+      var dead = {}, dels = D.loadResultsDel ? D.loadResultsDel() : [];
+      dels.forEach(function(x){ if (x && x.k != null) dead[String(x.k)] = 1; });
+      if (Object.keys(dead).length) list = list.filter(function(c){ return !dead[String(c.tour)]; });
+    } catch(e){}
+    try{ localStorage.setItem('ga_scorecards', JSON.stringify(list)); }catch(e){}
+  }
 
   /* ═══════════════ API ═══════════════ */
   window.MGMT = {

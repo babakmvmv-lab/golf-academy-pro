@@ -1,4 +1,4 @@
-// ga-sync — دروازهٔ امن نوشتن به دیتابیس پات کلاب (Supabase Edge Function) — نسخهٔ ۱۱ (2026-10-22: ادغام اتحادی ga_tournaments + سیاههٔ حذف ga_tour_del)
+// ga-sync — دروازهٔ امن نوشتن به دیتابیس پات کلاب (Supabase Edge Function) — نسخهٔ ۱۸ (CARD_UNION_V1: کارت‌های امتیاز اجتماعی ادغام می‌شوند؛ هیچ کارتی با رونویسی گم نمی‌شود)
 // نوشتن فقط از اینجا: با کلید مخفی service_role که فقط روی سرور است، نه مرورگر کاربر.
 // هویت: JWT کاربر Supabase Auth در هدر Authorization.
 //   • مدیر (adminpanel_access owner/admin یا ga_accounts.role=admin): همهٔ کلیدهای ga_*
@@ -221,6 +221,131 @@ function mergeDraftRecord(cur: any, inc: any): any {
   }
   return out;
 }
+/* ═══ CARD_UNION_V1 — همان موتور source/js/score-merge.js، سمت سرور ═══════════
+   قرارداد قبلی: «آخرین نویسنده برنده است» روی کل کلید ga_scorecards. یعنی هر
+   دستگاهی که بعد از دیگری می‌نوشت، کارت‌های آن یکی را از ابر پاک می‌کرد (حادثهٔ
+   ۱۲ آذر: ۲۰ کارت روز ۱ با ثبت روز ۲ روی گوشی از ابر رفت، و پیش‌نویس روز ۲ هم
+   هرگز ننشست). حالا اجتماعِ قطعی (idempotent) گرفته می‌شود؛ تست مشترک:
+   source/e2e/score_merge_test.js */
+function _isObj2(v: any): boolean { return !!v && typeof v === "object" && !Array.isArray(v); }
+function _sortObj(v: any): any {
+  if (Array.isArray(v)) return v.map(_sortObj);
+  if (!_isObj2(v)) return v;
+  const o: any = {};
+  Object.keys(v).sort((a, b) => {
+    const na = +a, nb = +b;
+    if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+    return String(a).localeCompare(String(b));
+  }).forEach((k) => { o[k] = _sortObj(v[k]); });
+  return o;
+}
+function _pidOrder(a: string, b: string): number {
+  const na = +a, nb = +b;
+  if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+  return String(a).localeCompare(String(b));
+}
+function _cardOrder(a: any, b: any): number {
+  const ta = +a.tour, tb = +b.tour;
+  if (ta !== tb) return ta - tb;
+  const da = (a.day == null ? 0 : +a.day), db = (b.day == null ? 0 : +b.day);
+  if (da !== db) return da - db;
+  return _pidOrder(String(a.pid), String(b.pid));
+}
+function _cardTs(c: any): number {
+  const t = Date.parse((c && (c.t || c.ts || c.updatedAt || c.at)) || "");
+  return Number.isFinite(t) ? t : 0;
+}
+function _cardHoles(c: any): number { return c && _isObj2(c.strokes) ? Object.keys(c.strokes).length : 0; }
+function _cardSum(c: any): number {
+  if (!c || !_isObj2(c.strokes)) return 0;
+  return Object.keys(c.strokes).reduce((a, h) => a + (+c.strokes[h] || 0), 0);
+}
+function _betterCard(a: any, b: any): any {
+  const ta = _cardTs(a), tb = _cardTs(b);
+  if (ta !== tb) return ta > tb ? a : b;
+  const ha = _cardHoles(a), hb = _cardHoles(b);
+  if (ha !== hb) return ha > hb ? a : b;
+  const sa = _cardSum(a), sb = _cardSum(b);
+  if (sa !== sb) return sa > sb ? a : b;
+  let ja = "", jb = "";
+  try { ja = JSON.stringify(a && a.strokes || {}); } catch (e) {}
+  try { jb = JSON.stringify(b && b.strokes || {}); } catch (e) {}
+  return ja >= jb ? a : b;
+}
+function _cardKey(c: any): string | null {
+  if (!c || c.tour == null || c.pid == null) return null;
+  const day = (c.day == null || !Number.isFinite(+c.day)) ? 0 : +c.day;
+  return String(c.tour) + "|" + String(c.pid) + "|" + day;
+}
+function mergeCards(cur: any, inc: any, tombKeys: Record<string, number>, nowIso?: string): any[] {
+  const map: Record<string, any> = {}, keys: string[] = [];
+  const tomb = tombKeys || {};
+  const put = (raw: any) => {
+    if (!_isObj2(raw)) return;
+    const k = _cardKey(raw);
+    if (!k || tomb[String(raw.tour)]) return;
+    const c = JSON.parse(JSON.stringify(raw));
+    if (map[k] === undefined) { map[k] = c; keys.push(k); return; }
+    const base = map[k], win = _betterCard(base, c), lose = (win === base) ? c : base;
+    const strokes: Record<string, number> = {};
+    if (_isObj2(lose.strokes)) Object.keys(lose.strokes).forEach((h) => { strokes[h] = +lose.strokes[h]; });
+    if (_isObj2(win.strokes)) Object.keys(win.strokes).forEach((h) => {
+      const v = +win.strokes[h];
+      if (Number.isFinite(v) && v > 0) strokes[h] = v;
+    });
+    const merged: any = Object.assign({}, lose, win, { strokes: _sortObj(strokes) });
+    let same = false;
+    try { same = JSON.stringify(_sortObj(merged)) === JSON.stringify(_sortObj(base)); } catch (e) {}
+    if (same) { map[k] = base; return; }
+    merged.t = nowIso || win.t || base.t || undefined;
+    if (!merged.t) delete merged.t;
+    map[k] = merged;
+  };
+  (Array.isArray(cur) ? cur : []).forEach(put);
+  (Array.isArray(inc) ? inc : []).forEach(put);
+  return keys.map((k) => map[k]).sort(_cardOrder).map((c) => _sortObj(c));
+}
+function _mergeDraftRec(a: any, b: any): any {
+  a = _isObj2(a) ? a : {}; b = _isObj2(b) ? b : {};
+  const out: any = Object.assign({}, a, b);
+  if (_isObj2(a.days) || _isObj2(b.days)) {
+    out.days = {};
+    const dk: Record<string, number> = {};
+    Object.keys(_isObj2(a.days) ? a.days : {}).forEach((d) => { dk[d] = 1; });
+    Object.keys(_isObj2(b.days) ? b.days : {}).forEach((d) => { dk[d] = 1; });
+    Object.keys(dk).forEach((d) => {
+      const ad = _isObj2(a.days) && _isObj2(a.days[d]) ? a.days[d] : {};
+      const bd = _isObj2(b.days) && _isObj2(b.days[d]) ? b.days[d] : {};
+      const holes = Object.assign({}, _isObj2(ad.holes) ? ad.holes : {}, _isObj2(bd.holes) ? bd.holes : {});
+      out.days[d] = _sortObj(Object.assign({}, ad, bd, { holes }));
+    });
+  }
+  out.holes = _sortObj(Object.assign({}, _isObj2(a.holes) ? a.holes : {}, _isObj2(b.holes) ? b.holes : {}));
+  out.finalDays = _sortObj(Object.assign({}, _isObj2(a.finalDays) ? a.finalDays : {}, _isObj2(b.finalDays) ? b.finalDays : {}));
+  return out;
+}
+function mergeDraftUnion(cur: any, inc: any, tombKeys?: Record<string, number>): any {
+  const a = _isObj2(cur) ? cur : {}, b = _isObj2(inc) ? inc : {}, tomb = tombKeys || {};
+  const out: any = {}, tids: Record<string, number> = {};
+  Object.keys(a).forEach((t) => { tids[t] = 1; });
+  Object.keys(b).forEach((t) => { tids[t] = 1; });
+  Object.keys(tids).sort(_pidOrder).forEach((tid) => {
+    if (tomb[String(tid)]) return;
+    if (!_isObj2(a[tid]) && !_isObj2(b[tid])) return;
+    const na = _isObj2(a[tid]) ? a[tid] : {}, nb = _isObj2(b[tid]) ? b[tid] : {};
+    const ids: Record<string, number> = {};
+    Object.keys(na).forEach((k) => { ids[k] = 1; });
+    Object.keys(nb).forEach((k) => { ids[k] = 1; });
+    const rec: any = {};
+    Object.keys(ids).sort(_pidOrder).forEach((pid) => {
+      if (pid === "__meta") { rec.__meta = _sortObj(Object.assign({}, na.__meta || {}, nb.__meta || {})); return; }
+      rec[pid] = _sortObj(_mergeDraftRec(na[pid], nb[pid]));
+    });
+    out[tid] = rec;
+  });
+  return out;
+}
+
 function mergeByTour(cur: any, inc: any, tombKeys: Record<string, number>, deep?: boolean): any {
   if (!isObj(cur)) return isObj(inc) ? inc : cur;
   if (!isObj(inc)) return cur;
@@ -433,7 +558,7 @@ Deno.serve(async (req) => {
         const resTomb: Record<string, number> = {};
         resTombList.forEach((d: any) => { if (d && d.k) resTomb[d.k] = 1; });
         for (const r of rows) {
-          if (r.k !== "ga_players" && r.k !== "ga_tournaments" && r.k !== "ga_results" && r.k !== "ga_score_draft") continue;
+          if (r.k !== "ga_players" && r.k !== "ga_tournaments" && r.k !== "ga_results" && r.k !== "ga_score_draft" && r.k !== "ga_scorecards") continue;
           if (r.v && r.v.__del) continue;
           if (r.k === "ga_tournaments") {
             r.v = mergeTours(current[r.k], r.v, tourTomb);
@@ -441,7 +566,10 @@ Deno.serve(async (req) => {
             r.v = mergeByTour(current[r.k], r.v, resTomb);
           } else if (r.k === "ga_score_draft") {
             /* DRAFT_DAY_MERGE_V1 — روزهای واردشده روی دستگاه‌های مختلف یکدیگر را پاک نکنند */
-            r.v = mergeByTour(current[r.k], r.v, resTomb, true);
+            r.v = mergeDraftUnion(current[r.k], r.v, resTomb);
+          } else if (r.k === "ga_scorecards") {
+            /* CARD_UNION_V1 — کارت‌های ثبت‌نهایی اجتماعی (کلید: مسابقه|بازیکن|روز) */
+            r.v = mergeCards(current[r.k], r.v, resTomb, nowIso);
           } else {
             r.v = mergePlayers(current[r.k], r.v);
           }

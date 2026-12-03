@@ -287,6 +287,8 @@
      مجاز (با ورود) ساخته شد — مثل تیم‌های پیش‌فرض «نبرد میدان‌ها» — تغییر کاربر نیست؛
      صف نمی‌شود تا مقدار واقعی ابر را بازنویسی نکند. اگر ابر آن کلید را نداشت، بعد از دریافت صف می‌شود. */
   var authPulled = false, seeded = {};
+  var draftPulledAt = null;   /* آخرین وقتی که پیش‌نویس از ابر ادغام شد */
+  var lastCardsCount = 0;
   var tourHealed = false;   /* TOUR_AUTOHEAL_V1 — یک‌بار در هر نشست */
 
   /* ── مسابقات (ga_tournaments) ──────────────────────────────────────────────
@@ -778,13 +780,15 @@
               try { delete d[r.k]; } catch (e) {}
               localDirty = undefined;
             }
-            if (localDirty && authorized && role() === 'member' && !canWrite(r.k)) {
-              park(r.k, L.getItem(r.k), localDirty);
-              delete d[r.k];
-              localDirty = undefined;
-              remoteNewer = true;
-            }
-            if (localDirty) return; // خواندن، تأیید ارسال نیست؛ تغییرِ تأییدنشدهٔ گوشی را جایگزین نکن
+            /* ═══ CARD_UNION_V1 — استثنای مهم ═══════════════════════════════════
+               قاعدهٔ عمومی «صف داری؟ پس نخوان» برای کارت/پیش‌نویس درست نیست: این دو
+               کلید اکنون «اجتماعی» هستند و ادغام، تغییرِ محلی را قربانی نمی‌کند.
+               اگر اینجا برمی‌گشتیم، هر بار که یک ضربه در صف ارسال بود، کارت‌های
+               دستگاه/روز دیگر هرگز روی این دستگاه نمی‌نشستند — همان باگی که کاربر
+               دید («در گزارش هست، در اسکورکارت نیست»). */
+            var unionKey = (r.k === 'ga_scorecards' || r.k === 'ga_score_draft');
+            if (localDirty && !unionKey) return; // خواندن، تأیید ارسال نیست؛ تغییرِ تأییدنشدهٔ گوشی را جایگزین نکن
+            if (localDirty && unionKey) localDirty = undefined; /* برای ادغام پایین آزاد بگذار */
             if (r.v && typeof r.v === 'object' && r.v.__del) delete synced[r.k];
             else noteSynced(r.k, decode(r.v));
             // ردیفِ نشان‌دارِ حذف (tombstone): کلید محلی هم پاک می‌شود
@@ -821,6 +825,52 @@
                 else delete d[r.k];
               } catch (e) {}
               return;
+            }
+            /* ── CARD_UNION_V1 — کارت‌های امتیاز: اجتماع با ابر (نه جایگزینی) ──
+               اگر کارتی فقط روی این دستگاه باشد (ورودی تازهٔ همین‌جا) → می‌ماند و
+               برای ارسال صف می‌شود؛ اگر کارتی فقط در ابر باشد (ورودی دستگاه/روز
+               دیگر) → همین‌جا نشسته و نمایش داده می‌شود. هیچ‌کدام دور ریخته نمی‌شوند. */
+            if (r.k === 'ga_scorecards' && !stale) {
+              try {
+                var upCards = unionScoreCards(r.v, { nowIso: localStamp() });
+                if (upCards) {
+                  var curCardsRaw = L.getItem('ga_scorecards');
+                  if (upCards.raw !== curCardsRaw) {
+                    L.setItem('ga_scorecards', upCards.raw);
+                    applied++;
+                  }
+                  ts[r.k] = r.updated_at;
+                  /* نسخهٔ ابری کارت داشت که این دستگاه نداشت ⇒ ابر باید نسخهٔ کامل را بگیرد */
+                  if (authorized && !upCards.same && canWrite(r.k) && !d[r.k]) {
+                    d[r.k] = localStamp();
+                  }
+                  noteSynced(r.k, upCards.raw);
+                  if (upCards.merged.length) lastCardsCount = upCards.merged.length;
+                  return;
+                }
+              } catch (e) {}
+            }
+            /* ── DRAFT_UNION_V1 — پیش‌نویس: ادغام روزبه‌روز با ابر ── */
+            if (r.k === 'ga_score_draft' && !stale) {
+              try {
+                /* مهم: نسخهٔ خام ابری را *قبل* از ادغام بردار؛ بعد از نوشتن محلی دیگر
+                   نمی‌شود فهمید ابر چه داشت. */
+                var remoteDraftRaw = null;
+                try { remoteDraftRaw = JSON.stringify(typeof r.v === 'string' ? JSON.parse(r.v) : r.v); } catch (e) {}
+                var upDraft = unionScoreDraft(r.v, { markDirty: false });
+                if (upDraft) {
+                  var curDraftRaw = L.getItem('ga_score_draft');
+                  if (upDraft.raw !== curDraftRaw) {
+                    L.setItem('ga_score_draft', upDraft.raw);
+                    applied++;
+                  }
+                  ts[r.k] = r.updated_at;
+                  if (authorized && remoteDraftRaw !== upDraft.raw && canWrite(r.k) && !d[r.k]) d[r.k] = localStamp();
+                  noteSynced(r.k, upDraft.raw);
+                  draftPulledAt = new Date().toISOString();
+                  return;
+                }
+              } catch (e) {}
             }
             /* ── مسابقات: ادغام اتحادی، نه رونویسی (مگر نسخهٔ محلی «کهنه» باشد) ── */
             if (r.k === TOUR_KEY && !stale) {
@@ -987,6 +1037,69 @@
   var COURSE_MERGE = { ga_courses: 1, ga_course_geo: 1 };
   /* سوابق اشتراک یک آرایهٔ مشترک‌اند؛ merge-by-id از حذف اشتراک‌های دستگاه دیگر جلوگیری می‌کند. */
   var SUB_MERGE = { ga_subscriptions: 1 };
+  /* CARD_UNION_V1 — این دو کلید پیش از ارسال باید با ابر ادغام شوند (نه رونویسی) */
+  var SCORE_MERGE = { ga_scorecards: 1, ga_score_draft: 1 };
+  /* ═══ CARD_UNION_V1 — کارت‌های ثبت‌نهایی «اجتماع» می‌شوند، نه «جایگزینی» ═══════
+     باگ ۱۲ آذر: ga_scorecards یک ردیف تک‌کلیدی بود با قرارداد «آخرین نویسنده
+     برنده است». مدیر روز ۲ را روی گوشی ثبت می‌کرد؛ همان دستگاه نسخهٔ خودش را
+     (که کارت‌های روز ۱ را نداشت) می‌فرستاد و ۲۰ کارت روز ۱ از ابر پاک می‌شد —
+     یا برعکس، کارت تازهٔ گوشی هرگز نمی‌نشست. حالا هر دو سمت (مرورگر و تابع
+     ga-sync) با همان موتور score-merge.js اجتماع می‌گیرند؛ هیچ کارتِ یک دستگاه
+     دیگر دور ریخته نمی‌شود و نتیجه روی همهٔ دستگاه‌ها یکی است. */
+  function scoreMerge() {
+    try { if (typeof window !== 'undefined' && window.GA_SCORE) return window.GA_SCORE; } catch (e) {}
+    try { if (typeof globalThis !== 'undefined' && globalThis.GA_SCORE) return globalThis.GA_SCORE; } catch (e) {}
+    return null;
+  }
+  function resultsTombMap() {
+    var out = {};
+    readDelList(RES_DEL).forEach(function (d) { if (d && d.k != null) out[String(d.k)] = 1; });
+    return out;
+  }
+  /* کارت‌ها = اجتماع(محلی، ابری) با احترام به سیاههٔ حذف؛ اگر چیزی اضافه شد
+     برای همان دستگاه/روز «تازه» مهر می‌خورد تا به ابر هم برود. */
+  function unionScoreCards(remoteVal, opts) {
+    var S = scoreMerge();
+    var rawLocal = ls().getItem('ga_scorecards');
+    if (!S) return null;
+    var local = [], remote = [];
+    try { local = JSON.parse(rawLocal || '[]'); } catch (e) { local = []; }
+    try { remote = typeof remoteVal === 'string' ? JSON.parse(remoteVal) : (remoteVal || []); } catch (e) { remote = []; }
+    if (!Array.isArray(local)) local = [];
+    if (!Array.isArray(remote)) remote = [];
+    var merged = S.mergeCards(local, remote, resultsTombMap(), opts && opts.nowIso);
+    /* مقایسهٔ معنایی، نه متنی: ترتیب کلیدها/تاریخِ متفاوتِ JSON نباید «تفاوت» شمرده شود،
+       وگرنه هر pull یک صف ارسال الکی می‌سازد. */
+    var same = false;
+    try { same = JSON.stringify(S.sortObj(local)) === JSON.stringify(S.sortObj(merged)); } catch (e) {}
+    return { merged: merged, raw: JSON.stringify(merged), local: local, remote: remote, same: same };
+  }
+  /* پیش‌نویس = اجتماع روزبه‌روز (DRAFT_UNION_V1). کلاینت قبلاً پیش‌نویس را
+     دست‌نخورده نگه می‌داشت یا جایگزین می‌کرد؛ حالا ادغام می‌شود تا روز ۱ و ۲
+     که روی دو دستگاه وارد شده‌اند هر دو بمانند. */
+  function unionScoreDraft(remoteVal, opts) {
+    var S = scoreMerge();
+    var rawLocal = ls().getItem('ga_score_draft');
+    if (!S) return null;
+    var local = {}, remote = {};
+    try { local = JSON.parse(rawLocal || '{}') || {}; } catch (e) { local = {}; }
+    try { remote = typeof remoteVal === 'string' ? JSON.parse(remoteVal) : (remoteVal || {}); } catch (e) { remote = {}; }
+    if (!local || typeof local !== 'object' || Array.isArray(local)) local = {};
+    if (!remote || typeof remote !== 'object' || Array.isArray(remote)) remote = {};
+    /* رکورد پیش‌نویسِ مسابقه‌ای که در این دستگاه هست ولی در ابر نیست باید بماند؛
+       با ادغام دوطرفه این تضمین می‌شود. */
+    var merged = S.mergeDraft(local, remote, resultsTombMap());
+    var raw = JSON.stringify(merged);
+    var dirty = raw !== rawLocal;
+    if (dirty && opts && opts.markDirty && canWrite('ga_score_draft')) {
+      var d = jread(DIRTY_KEY, {}), stamp = localStamp();
+      var prev = Date.parse(d['ga_score_draft']);
+      if (Number.isFinite(prev) && Date.parse(stamp) <= prev) stamp = new Date(prev + 1).toISOString();
+      d['ga_score_draft'] = stamp;
+      jwrite(DIRTY_KEY, d);
+    }
+    return { merged: merged, raw: raw, dirty: dirty };
+  }
   function subscriptionRows(raw){
     try {
       var value = typeof raw === 'string' ? JSON.parse(raw || '[]') : raw;
@@ -1118,7 +1231,7 @@
     if (keepalive) {
       // ادغام تمرین‌ها نیازمند GET است؛ هنگام خروج، بدون ادغام آن‌ها را بازنویسی نکن.
       keys = keys.filter(function (k) {
-        return !SP_MERGE[k] && !COURSE_MERGE[k] && !SUB_MERGE[k] && byteLength(L.getItem(k) || 'null') < KEEPALIVE_BYTES - 1024;
+        return !SP_MERGE[k] && !COURSE_MERGE[k] && !SUB_MERGE[k] && SCORE_MERGE[k] !== 1 && byteLength(L.getItem(k) || 'null') < KEEPALIVE_BYTES - 1024;
       }).slice(0, 1);
     }
     if (!keys.length) {
@@ -1141,12 +1254,12 @@
 
     function remoteMerge() {
       if (!remoteFlight) {
-        var wanted = keys.filter(function (k) { return SP_MERGE[k] || COURSE_MERGE[k] || SUB_MERGE[k]; });
+        var wanted = keys.filter(function (k) { return SP_MERGE[k] || COURSE_MERGE[k] || SUB_MERGE[k] || SCORE_MERGE[k]; });
         if (wanted.some(function (k) { return SP_MERGE[k]; }) && wanted.indexOf('ga_sp_tomb') < 0) wanted.unshift('ga_sp_tomb');
         remoteFlight = rest('ga_store?select=k,v&k=in.(' + wanted.join(',') + ')').then(function (rows) {
           if (!Array.isArray(rows)) throw new Error('پاسخ ادغام داده‌های ساختاری معتبر نیست؛ ارسال متوقف شد.');
           var out = {};
-          rows.forEach(function (row) { if (row && (SP_MERGE[row.k] || COURSE_MERGE[row.k] || SUB_MERGE[row.k])) out[row.k] = row.v; });
+          rows.forEach(function (row) { if (row && (SP_MERGE[row.k] || COURSE_MERGE[row.k] || SUB_MERGE[row.k] || SCORE_MERGE[row.k])) out[row.k] = row.v; });
           return out;
         });
       }
@@ -1171,7 +1284,7 @@
         if (dq[k]) { delete dq[k]; jwrite(DIRTY_KEY, dq); sweepCache[k] = L.getItem(k); }
         return Promise.resolve();
       }
-      return ((SP_MERGE[k] || COURSE_MERGE[k] || SUB_MERGE[k]) ? remoteMerge() : Promise.resolve(null)).then(function (remote) {
+      return ((SP_MERGE[k] || COURSE_MERGE[k] || SUB_MERGE[k] || SCORE_MERGE[k]) ? remoteMerge() : Promise.resolve(null)).then(function (remote) {
         var dirty = jread(DIRTY_KEY, {});
         if (!dirty[k]) return;
         stamp = dirty[k];
@@ -1191,6 +1304,27 @@
           } else if (SUB_MERGE[k]) {
             var remoteSubs = remote[k] === undefined ? '[]' : decode(remote[k]);
             row.v = encode(mergeSubscriptionRows(raw, remoteSubs));
+          } else if (SCORE_MERGE[k]) {
+            /* CARD_UNION_V1 / DRAFT_UNION_V1 — پیش از ارسال، نسخهٔ ابر را هم ببین و
+               اجتماع بگیر؛ چون هر دستگاه کل آرایه/کل رکورد را می‌فرستد، بدون این
+               ادغام، کارت‌های تازهٔ دستگاه دیگر (یا روز دیگر) از ابر پاک می‌شد. */
+            var SM = scoreMerge();
+            if (SM) {
+              /* remote[k] همان مقدار jsonb سرور است (آرایه/آبجکت)، نه رشته */
+              var rv = remote[k];
+              if (typeof rv === 'string') { try { rv = JSON.parse(rv); } catch (e) { rv = undefined; } }
+              var lv = null;
+              try { lv = JSON.parse(raw); } catch (e) { lv = null; }
+              if (k === 'ga_scorecards') {
+                var lc = Array.isArray(lv) ? lv : [];
+                var rc = Array.isArray(rv) ? rv : [];
+                row.v = encode(JSON.stringify(SM.mergeCards(lc, rc, resultsTombMap(), null)));
+              } else {
+                var ld = (lv && typeof lv === 'object' && !Array.isArray(lv)) ? lv : {};
+                var rd = (rv && typeof rv === 'object' && !Array.isArray(rv)) ? rv : {};
+                row.v = encode(JSON.stringify(SM.mergeDraft(ld, rd, resultsTombMap())));
+              }
+            }
           }
         }
         var payload = JSON.stringify({ action: 'kv', rows: [row] });
@@ -1216,7 +1350,7 @@
           jwrite(TS_KEY, ts);
           // ویرایشِ حین درخواست هرگز با پاسخ نسخهٔ قدیمی از صف حذف نمی‌شود.
           if (d2[k] === stamp && L.getItem(k) === raw) {
-            if ((SP_MERGE[k] || COURSE_MERGE[k] || SUB_MERGE[k]) && raw !== null) {
+            if ((SP_MERGE[k] || COURSE_MERGE[k] || SUB_MERGE[k] || SCORE_MERGE[k]) && raw !== null) {
               applying = true;
               try { L.setItem(k, decode(row.v)); } finally { applying = false; }
             }
@@ -1557,7 +1691,27 @@
 
   /* API عمومی برای دیباگ و تست‌های e2e */
   window.GA_CLOUD = {
-    status: function () { var out = JSON.parse(JSON.stringify(state)); out.pending = pendingKeys().length; return out; },
+    status: function () {
+      var out = JSON.parse(JSON.stringify(state));
+      out.pending = pendingKeys().length;
+      out.cards = lastCardsCount;
+      out.draftPulledAt = draftPulledAt;
+      /* SCORE_SYNC_UI_V1 — وضعیتِ خوانا برای کاربر: آیا اعداد همین حالا در ابر هستند؟ */
+      try {
+        var d = jread(DIRTY_KEY, {});
+        out.scorePending = !!(d.ga_scorecards || d.ga_score_draft);
+        out.cardsPending = !!d.ga_scorecards;
+        out.draftPending = !!d.ga_score_draft;
+      } catch (e) {}
+      return out;
+    },
+    nowIso: function () { return new Date(serverNow()).toISOString(); },
+    mergeCardsLocal: function () {
+      var S = scoreMerge(); if (!S) return null;
+      var raw = ls().getItem('ga_scorecards'); var local = [];
+      try { local = JSON.parse(raw || '[]'); } catch (e) {}
+      return S.mergeCards(local, [], resultsTombMap());
+    },
     /* TOUR_DEDUP_MERGE_V1 — قلاب تست/تعمیر: ادغام و پاک‌سازی فهرست مسابقات */
     dedupeTours: dedupeTours,
     mergeTourList: mergeTourList,

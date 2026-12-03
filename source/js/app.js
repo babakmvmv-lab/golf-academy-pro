@@ -4759,7 +4759,20 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
   function extraCards(){ try{ return JSON.parse(store.get('ga_scorecards')||'[]'); }catch(e){ return []; } }
   function saveCourses(a){ try{ store.set('ga_courses', JSON.stringify(a)); }catch(e){} }
   function saveTours(a){ try{ store.set('ga_tournaments', JSON.stringify(a)); }catch(e){} }
-  function saveCards(a){ try{ store.set('ga_scorecards', JSON.stringify(a)); }catch(e){} }
+  /* CARD_UNION_V1 — نوشتن از «ثبت نتایج» هم یکتا و بدون تکرار باشد؛ کارتی که
+     فقط روی دستگاه دیگر است حفظ می‌شود (ادغام ابری در cloud.js انجام می‌شود). */
+  function saveCards(a){
+    var out = [], pos = {};
+    (Array.isArray(a) ? a : []).forEach(function(c){
+      if (!c || c.tour == null || c.pid == null) return;
+      var day = (c.day == null || !isFinite(+c.day)) ? 0 : +c.day;
+      var k = String(c.tour) + '|' + String(c.pid) + '|' + day;
+      var row = (c.day == null) ? c : Object.assign({}, c, { day: day });
+      if (pos[k] === undefined){ pos[k] = out.length; out.push(row); }
+      else out[pos[k]] = row;
+    });
+    try{ store.set('ga_scorecards', JSON.stringify(out)); }catch(e){}
+  }
 
   function pageACourses(){
     const v = $('#view');
@@ -4997,7 +5010,12 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
       });
       if (ok < hs.length){ toast('همه میدانها را پر کنید', 'red'); return; }
       const lst = extraCards();
-      lst.push({ tour, pid, strokes });
+      let stamp = null;
+      try { if (window.GA_CLOUD && GA_CLOUD.nowIso) stamp = GA_CLOUD.nowIso(); } catch(e){}
+      const card = { tour, pid, strokes };
+      if (stamp) card.t = stamp;
+      const at = lst.findIndex(c => +c.tour === +tour && String(c.pid) === String(pid));
+      if (at >= 0) lst[at] = Object.assign({}, lst[at], card); else lst.push(card);
       saveCards(lst); reloadData(); go('ascorecards');
       toast('کارت امتیاز ثبت شد — رتبه و امتیاز خودکار محاسبه شد ✓', 'green');
     });

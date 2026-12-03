@@ -41,7 +41,6 @@ global.fetch = async (url, init) => {
     const out = {};
     rows.forEach(r => {
       const incoming = r.v && r.v.__del ? null : dec(r.v);
-      console.log('    [server] got', r.k, 'items=', Array.isArray(incoming) ? incoming.length : Object.keys(incoming || {}).length);
       /* سرورِ ساختگی همان قرارداد CARD_UNION_V1 را دارد (تا کلاینت تنها سنجیده نشود) */
       let val = incoming;
       if (incoming !== null && (r.k === 'ga_scorecards' || r.k === 'ga_score_draft')) {
@@ -56,7 +55,6 @@ global.fetch = async (url, init) => {
     });
     return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, put: rows.length, del: 0, values: out, stamps: Object.fromEntries(rows.map(r => [r.k, new Date().toISOString()])) }) };
   }
-  console.log('    [rest] GET', url.slice(url.indexOf('ga_store')));
   const rows = Object.keys(SERVER).map(k => ({ k, v: JSON.parse(SERVER[k]), updated_at: '2026-12-03T09:00:00Z' }));
   return { ok: true, status: 200, text: async () => JSON.stringify(rows) };
 };
@@ -87,9 +85,7 @@ const t = (n, c, extra) => { c ? pass++ : fail++; console.log((c ? '  ✓ ' : ' 
     { tour: 1011, pid: 5, day: 1, strokes: { 1: 6, 2: 4, 3: 5 }, t: '2026-12-03T09:10:00Z' }
   ]));
   localStorage.setItem('ga_cloud_dirty', JSON.stringify({ ga_scorecards: '2026-12-03T09:10:00Z' }));
-  console.log('    [debug] SERVER before push =', JSON.parse(SERVER.ga_scorecards).length, 'local=', JSON.parse(localStorage.getItem('ga_scorecards')).length);
-  const pushRes = await GA_CLOUD.push('test');
-  console.log('    [debug] push=', pushRes, 'dirty=', localStorage.getItem('ga_cloud_dirty'), 'status=', JSON.stringify(GA_CLOUD.status()).slice(0,200));
+  await GA_CLOUD.push('test');
 
   let server = JSON.parse(SERVER.ga_scorecards);
   t('ابر پس از ارسال: ۲۰ کارت روز ۱ + ۱ کارت روز ۲', server.length === 21, server.length);

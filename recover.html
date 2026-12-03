@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="fa">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>بازیابی داده — پات کلاب</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;padding:0;background:#0a0f16;color:#e6edf3;
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,sans-serif;
+       line-height:1.9;direction:rtl;min-height:100vh}
+  .wrap{max-width:680px;margin:0 auto;padding:22px 16px 60px}
+  h1{font-size:20px;margin:0 0 6px;color:#d4af37}
+  .sub{color:#8a97a6;font-size:12.5px;margin-bottom:20px}
+  .card{background:#111a24;border:1px solid #1e2a38;border-radius:14px;padding:16px 18px;margin:14px 0}
+  .card.ok{background:rgba(30,187,138,.08);border-color:rgba(30,187,138,.45)}
+  .card.warn{background:rgba(212,175,55,.07);border-color:rgba(212,175,55,.42)}
+  .card.crit{background:rgba(229,57,53,.08);border-color:rgba(229,57,53,.5)}
+  h2{font-size:15px;margin:0 0 10px;color:#9fd8ff}
+  p{font-size:13.5px;margin:8px 0}
+  .btn{display:block;width:100%;padding:16px;border:0;border-radius:12px;cursor:pointer;
+       font-family:inherit;font-size:16px;font-weight:900;letter-spacing:.2px;
+       background:linear-gradient(135deg,#d4af37,#b08a28);color:#1a1407;margin:12px 0}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.sec{background:#1e2a38;color:#cfe0f0;border:1px solid #2d3f52;font-size:14px;padding:13px}
+  .btn:active{transform:scale(.985)}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px}
+  th,td{border:1px solid #1e2a38;padding:7px 9px;text-align:right}
+  th{background:#131d28;color:#9fd8ff;font-weight:800}
+  .num{font-family:Consolas,monospace;direction:ltr;text-align:center}
+  .good{color:#8ef0c9;font-weight:800}
+  .bad{color:#ff8a80;font-weight:800}
+  pre{background:#0d141c;border:1px solid #1e2a38;border-radius:9px;padding:11px;
+      overflow-x:auto;font-size:10.5px;line-height:1.6;direction:ltr;text-align:left;
+      color:#b9c7d4;max-height:260px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}
+  .spin{display:inline-block;width:15px;height:15px;border:2.5px solid #d4af37;
+        border-top-color:transparent;border-radius:50%;animation:sp .7s linear infinite;
+        vertical-align:-2px;margin-left:6px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .meta{font-size:11.5px;color:#8a97a6}
+  .big{font-size:16px;font-weight:800;display:block;margin-bottom:6px}
+  ul{font-size:13px;margin:8px 0;padding-right:19px}
+  li{margin:5px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>🔍 بازیابی دادهٔ مسابقه</h1>
+<div class="sub">این صفحه فقط حافظهٔ همین مرورگر را می‌خواند. هیچ داده‌ای بدون تأیید شما جایی نمی‌رود.</div>
+
+<div class="card warn" id="warn-now">
+<b>⚠️ قبل از هر کاری، این صفحه را ببندید تا پنل عوض نشود</b>
+<br><br>
+این صفحه با پنل روی یک دامنه است. اگر پنل هم باز باشد، ممکن است حافظهٔ پنل دوباره بنویسد.
+<b>اول همهٔ تب‌های پنل (puttclub.ir) را ببندید، بعد این صفحه را باز کنید.</b>
+</div>
+
+<div class="card">
+<h2>گام ۱ — بررسی حافظه</h2>
+<p>دکمه را بزنید. حافظهٔ محلی این مرورگر خوانده می‌شود و فقط <b>گزارش</b> نشان داده می‌شود.</p>
+<button class="btn" id="btn-scan">🔍 بررسی حافظهٔ مرورگر</button>
+<div id="scan-out"></div>
+</div>
+
+<div class="card" id="push-card" style="display:none">
+<h2>گام ۲ — فرستادن به ابر</h2>
+<p id="push-desc"></p>
+<button class="btn" id="btn-push" disabled>☁️ ارسال به ابر</button>
+<div id="push-out"></div>
+</div>
+
+<div class="card crit" id="empty-card" style="display:none">
+<h2>در این مرورگر چیزی نیست</h2>
+<p>اگر دادهٔ روز دوم در این مرورگر نبود، یعنی در جای دیگری است — یا هرگز ذخیره نشده.</p>
+<p class="meta">مرورگرهای دیگر (کروم، فایرفاکس)، دستگاه‌های دیگر، یا حالت ناشناس (Private) را هم امتحان کنید.</p>
+</div>
+
+<div class="card" id="tips" style="display:none">
+<h2>چه چیزی پیدا شد؟</h2>
+<div id="tips-out"></div>
+</div>
+
+<script>
+/* ─────────────────────────────────────────────────────────────────
+   بازیابی حافظه — همه‌چیز محلی است، تا وقتی خودتان تأیید نکنید.
+   کلیدها همان چیزی هستند که اپ می‌نویسد:
+     ga_score_draft   پیش‌نویس ضربه‌ها (روزبه‌روز)
+     ga_scorecards    کارت‌های ثبت‌نهایی‌شده
+     ga_tournaments   فهرست مسابقات
+     ga_results       نتایج
+     pc_auth_v1       نشست ورود مدیر (برای ارسال به ابر لازم است)
+   ───────────────────────────────────────────────────────────────── */
+var CFG = { url:'https://iultwqtzvrysugfxwshw.supabase.co',
+            key:'sb_publishable_058vN6QjD4sUC9Mam5izUg__vjKt9d0' };
+var FOUND = {};
+var BID = 1011;              /* مسابقهٔ دوروزه */
+
+function $(s){ return document.querySelector(s); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function fa(n){ return String(n==null?'':n).replace(/\d/g,function(d){ return '۰۱۲۳۴۵۶۷۸۹'[+d]; }); }
+
+/* ─── خواندن ─── */
+function readAll(){
+  var out = {};
+  try{
+    for (var i=0;i<localStorage.length;i++){
+      var k = localStorage.key(i);
+      if (!k) continue;
+      if (!/^ga_|^pc_auth_v1$/.test(k)) continue;
+      var raw = localStorage.getItem(k);
+      if (raw == null) continue;
+      out[k] = raw;
+    }
+  }catch(e){}
+  return out;
+}
+function parseNum(s){ var n = parseFloat(s); return isNaN(n) ? 0 : n; }
+
+/* شمارش روزها و حفره‌های کارت‌های یک مسابقه */
+function analyzeCards(arr, tid){
+  var cards = (arr||[]).filter(function(c){ return c && +c.tour === +tid; });
+  var byDay = {}, holesByDay = {};
+  cards.forEach(function(c){
+    var d = (c.day==null || !isFinite(+c.day)) ? 0 : +c.day;
+    byDay[d] = (byDay[d]||0)+1;
+    holesByDay[d] = (holesByDay[d]||0) + Object.keys(c.strokes||{}).length;
+  });
+  return { n:cards.length, byDay:byDay, holesByDay:holesByDay, cards:cards };
+}
+function analyzeDraft(obj, tid){
+  var t = (obj||{})[String(tid)] || (obj||{})[tid] || null;
+  if (!t) return { n:0, byDay:{}, holesByDay:{} };
+  var byDay = {}, holesByDay = {}, n = 0;
+  Object.keys(t).forEach(function(pid){
+    if (pid === '__meta' || !t[pid]) return;
+    n++;
+    var days = t[pid].days || null;
+    if (days && typeof days === 'object'){
+      Object.keys(days).forEach(function(di){
+        var hh = (days[di] && days[di].holes) || {};
+        var c = Object.keys(hh).length;
+        if (c){ byDay[di]=(byDay[di]||0)+1; holesByDay[di]=(holesByDay[di]||0)+c; }
+      });
+    } else {
+      var hc = Object.keys(t[pid].holes||{}).length;
+      if (hc){ byDay[0]=(byDay[0]||0)+1; holesByDay[0]=(holesByDay[0]||0)+hc; }
+    }
+  });
+  return { n:n, byDay:byDay, holesByDay:holesByDay };
+}
+
+/* ─── گزارش ─── */
+function renderScan(){
+  var L = FOUND.local || {};
+  var draftRaw = L['ga_score_draft'], cardsRaw = L['ga_scorecards'];
+  var draft=null, cards=null;
+  try{ draft = draftRaw ? JSON.parse(draftRaw) : null; }catch(e){}
+  try{ cards = cardsRaw ? JSON.parse(cardsRaw) : null; }catch(e){}
+
+  var haveDraft = !!draft, haveCards = Array.isArray(cards) && cards.length;
+  if (!haveDraft && !haveCards){
+    $('#empty-card').style.display='block';
+    $('#scan-out').innerHTML = '<div class="card crit" style="margin:12px 0 0">'+
+      '<b>هیچ پیش‌نویس یا کارتی در این مرورگر نیست.</b></div>';
+    return;
+  }
+
+  var html = '<table><tr><th>منبع</th><th class="num">کل</th><th class="num">روز ۱</th><th class="num">روز ۲</th></tr>';
+  var dA = draft ? analyzeDraft(draft, BID) : {n:0,byDay:{},holesByDay:{}};
+  var cA = cards ? analyzeCards(cards, BID) : {n:0,byDay:{},holesByDay:{}};
+  var touched = false;
+
+  if (dA.n){
+    html += '<tr><td><b>پیش‌نویس</b> (ضربه‌های واردشده)</td><td class="num">'+fa(dA.n)+'</td>'+
+            '<td class="num">'+fa(dA.byDay['0']||0)+' نفر<br><span class="meta">'+fa(dA.holesByDay['0']||0)+' میدان</span></td>'+
+            '<td class="num">'+fa(dA.byDay['1']||0)+' نفر<br><span class="meta">'+fa(dA.holesByDay['1']||0)+' میدان</span></td></tr>';
+    if ((dA.byDay['1']||0) > 0) touched = true;
+  }
+  if (cA.n){
+    html += '<tr><td><b>کارت‌های نهایی</b></td><td class="num">'+fa(cA.n)+'</td>'+
+            '<td class="num">'+fa(cA.byDay['0']||0)+'</td>'+
+            '<td class="num">'+fa(cA.byDay['1']||0)+'</td></tr>';
+    if ((cA.byDay['1']||0) > 0) touched = true;
+  }
+  html += '</table>';
+
+  /* جزئیات پیش‌نویس روز ۲ */
+  if (draft && draft[String(BID)]){
+    var rows = [], any = false;
+    Object.keys(draft[String(BID)]).forEach(function(pid){
+      if (pid==='__meta') return;
+      var d2 = draft[String(BID)][pid] && draft[String(BID)][pid].days && draft[String(BID)][pid].days['1'];
+      var hh = (d2 && d2.holes) || {};
+      var ks = Object.keys(hh);
+      if (!ks.length) return;
+      any = true;
+      var sum = ks.reduce(function(a,h){ return a + (parseNum((hh[h]||{}).s) + parseNum((hh[h]||{}).pen)); }, 0);
+      rows.push({pid:pid, n:ks.length, sum:sum});
+    });
+    if (any){
+      rows.sort(function(a,b){ return a.sum-b.sum; });
+      html += '<h2 style="margin-top:16px">ضربه‌های روز دوم پیدا شد 🎉</h2>'+
+              '<table><tr><th>بازیکن</th><th class="num">میدان</th><th class="num">مجموع</th></tr>';
+      rows.slice(0,30).forEach(function(r){
+        html += '<tr><td>'+esc(String(r.pid).replace('free:',''))+'</td><td class="num">'+fa(r.n)+'</td><td class="num"><b>'+fa(r.sum)+'</b></td></tr>';
+      });
+      html += '</table>';
+      html += '<p class="meta">'+fa(rows.length)+' نفر با ضربهٔ روز دوم.</p>';
+    }
+  }
+
+  $('#scan-out').innerHTML = html;
+  if (touched){
+    $('#push-card').style.display='block';
+    var canPush = !!(L['pc_auth_v1']);
+    $('#push-desc').innerHTML = canPush
+      ? 'داده در این مرورگر هست. با این دکمه <b>مستقیم به ابر</b> می‌رود — بدون کپی‌کردن، بدون چیز دیگری.'
+      : '<span class="bad">برای ارسال، اول باید در پنل با نقش <b>مدیر</b> وارد شوید.</span><br>'+
+        '<span class="meta">نشست ورود در این مرورگر پیدا نشد. ارسال به ابر بدون ورود ممکن نیست.</span>';
+    $('#btn-push').disabled = !canPush;
+    $('#tips').style.display='block';
+    $('#tips-out').innerHTML = '<div class="card ok" style="margin:0">'+
+      '<b>خبر خوب:</b> داده اینجاست. دکمهٔ بالا را بزنید تا به ابر برود و پنل روی همهٔ دستگاه‌ها همان را ببیند.</div>';
+  } else {
+    $('#tips').style.display='block';
+    $('#tips-out').innerHTML = '<div class="card warn" style="margin:0">'+
+      'پیش‌نویس و کارت‌ها را پیدا کردم، ولی <b>هیچ ضربه‌ای برای روز دوم</b> در آن‌ها نیست (فقط روز اول).</div>';
+  }
+}
+
+/* ─── ارسال ─── */
+function authSession(){
+  try{
+    var raw = localStorage.getItem('pc_auth_v1');
+    if (!raw) return null;
+    var o = JSON.parse(raw);
+    var s = o && (o.session || o);
+    if (s && s.access_token) return s;
+    return null;
+  }catch(e){ return null; }
+}
+function freshToken(s){
+  var api = CFG.url + '/auth/v1/token?grant_type=refresh_token';
+  return fetch(api, { method:'POST',
+    headers:{ apikey:CFG.key, 'Content-Type':'application/json' },
+    body: JSON.stringify({ refresh_token: s.refresh_token }) })
+    .then(function(r){ return r.json(); })
+    .then(function(j){ return j.access_token || s.access_token; })
+    .catch(function(){ return s.access_token; });
+}
+/* همان تبدیلی که cloud.js روی مقدار کلید انجام می‌دهد */
+function encodeVal(raw){
+  try { var v = JSON.parse(raw); return (v === null) ? { __raw:String(raw) } : v; }
+  catch(e){ return { __raw:String(raw) }; }
+}
+
+function push(){
+  var L = FOUND.local || {};
+  var s = authSession();
+  if (!s){ alert('نشست ورود پیدا نشد. اول در پنل با نقش مدیر وارد شوید.'); return; }
+
+  var keys = ['ga_score_draft','ga_scorecards'];
+  var rows = [];
+  keys.forEach(function(k){
+    if (L[k] == null) return;
+    rows.push({ k:k, v:encodeVal(L[k]), updated_at:new Date().toISOString() });
+  });
+  if (!rows.length){ alert('چیزی برای فرستادن نیست.'); return; }
+
+  var btn = $('#btn-push');
+  btn.disabled = true;
+  $('#push-out').innerHTML = '<p><span class="spin"></span>در حال ارسال…</p>';
+
+  freshToken(s).then(function(tok){
+    return fetch(CFG.url + '/functions/v1/ga-sync', {
+      method:'POST',
+      headers:{ apikey:CFG.key, Authorization:'Bearer '+tok, 'Content-Type':'application/json' },
+      body: JSON.stringify({ action:'kv', rows:rows })
+    });
+  }).then(function(r){ return r.json().then(function(j){ return { ok:r.ok, j:j }; }); })
+  .then(function(res){
+    var j = res.j || {};
+    if (j && j.ok === true){
+      $('#push-out').innerHTML = '<div class="card ok" style="margin:12px 0 0">'+
+        '<b>✅ ارسال شد.</b><br>'+fa(j.put||0)+' کلید نوشته شد، '+fa(j.del||0)+' حذف.'+
+        '<br><br>الان پنل را ببندید و دوباره باز کنید؛ داده در همهٔ دستگاه‌ها هست.'+
+        '<br><span class="meta">ممکن است لازم باشد یک بار «رفرش کامل» کنید.</span></div>';
+      return;
+    }
+    var msg = (j && (j.err || j.message)) || JSON.stringify(j).slice(0,200);
+    $('#push-out').innerHTML = '<div class="card crit" style="margin:12px 0 0">'+
+      '<b>ارسال نشد.</b><br>'+esc(msg)+'</div>';
+    btn.disabled = false;
+  })
+  .catch(function(e){
+    $('#push-out').innerHTML = '<div class="card crit" style="margin:12px 0 0">'+
+      '<b>خطای شبکه.</b><br>'+esc(e.message||e)+'</div>';
+    btn.disabled = false;
+  });
+}
+
+/* ─── راه‌اندازی ─── */
+$('#btn-scan').addEventListener('click', function(){
+  this.disabled = true;
+  this.innerHTML = '<span class="spin"></span>در حال خواندن…';
+  $('#scan-out').innerHTML = '';
+  $('#push-card').style.display='none';
+  $('#empty-card').style.display='none';
+  $('#tips').style.display='none';
+  setTimeout(function(){
+    try{
+      FOUND.local = readAll();
+      renderScan();
+    }catch(e){
+      $('#scan-out').innerHTML = '<div class="card crit" style="margin:12px 0 0">خطا: '+esc(e.message)+'</div>';
+    }
+    var b=$('#btn-scan'); b.disabled=false; b.textContent='🔍 بررسی دوباره';
+  }, 60);
+});
+$('#btn-push').addEventListener('click', push);
+</script>
+</body>
+</html>

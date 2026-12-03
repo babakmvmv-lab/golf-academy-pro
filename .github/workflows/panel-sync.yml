@@ -1,0 +1,71 @@
+name: Sync panel.puttclub.ir + adminpanel academy
+
+# هر بار که اپ روی puttclub.ir عوض شود، همان بیلد به پنل اعضا و اکادمی ادمین‌پنل هم می‌رود.
+# این گردش‌کار جلوی عقب‌ماندن panel.puttclub.ir (مثل گزارش «روز ۱ خالی») را می‌گیرد.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: panel-sync
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main app
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build standalone app
+        run: |
+          set -e
+          pip install Pillow
+          python3 source/build_standalone.py
+          test -s source/GolfAcademy_PRO.html
+
+      - name: Push build to panel repo (golf-academy-panel)
+        env:
+          TOKEN: ${{ secrets.PANEL_SYNC_TOKEN }}
+        run: |
+          set -e
+          [ -n "$TOKEN" ] || { echo "PANEL_SYNC_TOKEN is missing"; exit 1; }
+          rm -rf /tmp/gap && git clone --depth 1 "https://x-access-token:$TOKEN@github.com/babakmvmv-lab/golf-academy-panel.git" /tmp/gap
+          cp source/GolfAcademy_PRO.html /tmp/gap/index.html
+          python3 /tmp/gap/members-only/inject.py /tmp/gap/index.html
+          grep -q 'PUTT_MEMBERS_ONLY:BEGIN' /tmp/gap/index.html
+          cp /tmp/gap/index.html /tmp/gap/404.html
+          cp favicon.ico favicon.webp mis_sat.webp mis_topo.webp /tmp/gap/
+          mkdir -p /tmp/gap/source/assets /tmp/gap/images
+          cp source/assets/puttclub_logo.webp source/assets/puttclub_favicon.webp /tmp/gap/source/assets/
+          find images -type f -name '*.webp' -print0 | while IFS= read -r -d '' a; do
+            rel=${a#images/}; mkdir -p "/tmp/gap/images/$(dirname "$rel")"; cp "$a" "/tmp/gap/images/$rel"
+          done
+          cd /tmp/gap
+          git config user.name "sync-bot"
+          git config user.email "sync-bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "panel: no changes"; else
+            git commit -q -m "sync: app build from golf-academy-pro@${GITHUB_SHA:0:7}"
+            git push -q origin HEAD:main
+            echo "panel: pushed"
+          fi
+
+      - name: Rebuild adminpanel academy (adminpanel.puttclub.ir/academy)
+        env:
+          TOKEN: ${{ secrets.PANEL_SYNC_TOKEN }}
+        run: |
+          set -e
+          [ -n "$TOKEN" ] || { echo "PANEL_SYNC_TOKEN is missing"; exit 1; }
+          rm -rf /tmp/pap && git clone --depth 1 "https://x-access-token:$TOKEN@github.com/babakmvmv-lab/puttclub-adminpanel.git" /tmp/pap
+          curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/babakmvmv-lab/puttclub-adminpanel/actions/workflows/deploy-pages.yml/dispatches \
+            -d '{"ref":"main"}' -o /dev/null -w "adminpanel dispatch: %{http_code}\n"

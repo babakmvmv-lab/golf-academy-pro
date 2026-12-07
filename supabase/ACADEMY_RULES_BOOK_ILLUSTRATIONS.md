@@ -1,9 +1,10 @@
 # Putt Club Persian Rules Book — lesson illustration map
 
-Extracted the 14 instructional diagrams actually used in `PuttClub_Golf_Rules_Book_FA.pdf`, encoded them as high-quality WebP, and inserted Persian alt text/captions into existing course pages. The decorative cover logo is intentionally not inserted as lesson material. The teeing-area diagram is reused on two PDF pages but is stored once.
+Extracted all 15 unique images actually used in `PuttClub_Golf_Rules_Book_FA.pdf` and encoded them as WebP. The 14 instructional diagrams have Persian alt text/captions and are inserted into existing course pages. The decorative cover logo is preserved separately as `cover-logo.webp` and is intentionally not inserted as lesson material. The teeing-area diagram is reused on two PDF pages but is stored once.
 
 | PDF page | Extracted file | Course lesson | Placement focus |
 |---:|---|---|---|
+| 1 | `cover-logo.webp` | Kept separate from lessons | Decorative academy cover branding |
 | 9 | `figure-p09-teeing-area-boundary.webp` | Section 2 · Five areas of the course | Tee-area boundary and two-club-length depth |
 | 21 | `figure-p21-movable-obstruction-moves-ball.webp` | Section 3 · Moving ball | Accidental movement while removing a movable obstruction |
 | 22 | `figure-p22-abnormal-condition-example.webp` | Section 4 · Abnormal ground conditions | Visual examples of abnormal conditions and relief |

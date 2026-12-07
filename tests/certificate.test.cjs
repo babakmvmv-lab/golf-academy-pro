@@ -1,0 +1,205 @@
+'use strict';
+process.env.TZ = 'UTC';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const sourcePath = path.join(__dirname, '..', 'source', 'js', 'rules-academy.js');
+const source = fs.readFileSync(sourcePath, 'utf8');
+const start = source.indexOf(' function certificateModel(');
+const end = source.indexOf(' async function downloadCertificateImage(', start);
+assert.ok(start >= 0 && end > start, 'certificate renderer block must exist');
+const renderer = source.slice(start, end);
+
+const course = {
+  id: 'course-1',
+  title: 'The Putt Club Level 1 online Rules exam',
+  titleFa: 'آزمون آنلاین قوانین پت کلاب',
+  certificate: {
+    title: 'Certificate of Completion',
+    courseName: 'The Putt Club Level 1 online Rules exam',
+    signer1: 'Elham Talebi',
+    signer2: 'Babak Moradvand',
+    logoUrl: 'assets/puttclub_logo.webp',
+    verifyBaseUrl: 'https://puttclub.ir/certificate.html?c='
+  }
+};
+const attempt = {
+  id: 'attempt-1',
+  started_at: '2026-10-21T10:00:00.000Z',
+  finished_at: '2026-10-21T12:00:00.000Z'
+};
+const cert = {
+  cert_id: '7d2f0f84-8d65-4f2f-9a51-0f8f3f0f9a11',
+  attempt_id: 'attempt-1',
+  course_id: 'course-1',
+  issue_type: 'exam',
+  holder_name: 'Babak Moradvand',
+  course_name: 'The Putt Club Level 1 online Rules exam',
+  score: 92,
+  issued_at: '2026-10-21T12:00:00.000Z'
+};
+
+function makeQr() {
+  return function qrcode() {
+    return {
+      value: '',
+      addData(value) { this.value = value; },
+      make() {},
+      createImgTag() { return `<img data-qr="${this.value}" alt="QR">`; },
+      getModuleCount() { return 21; },
+      isDark(row, col) { return (row + col) % 2 === 0; }
+    };
+  };
+}
+class FakeImage {
+  constructor() { this.complete = true; this.naturalWidth = 1254; this.naturalHeight = 1254; }
+  addEventListener() {}
+  set src(value) { this._src = value; }
+  get src() { return this._src; }
+}
+function makeContext() {
+  const calls = { text: [], images: [], rects: [], curves: 0 };
+  const gradient = { addColorStop() {} };
+  const ctx = {
+    calls,
+    measureText(text) { const m = /(\d+(?:\.\d+)?)px/.exec(this.font || '16px'); return { width: String(text).length * Number(m ? m[1] : 16) * 0.55 }; },
+    save() {}, restore() {}, beginPath() {}, closePath() {}, clip() {}, arc() {}, arcTo() {}, moveTo() {}, lineTo() {},
+    bezierCurveTo() { calls.curves++; },
+    fill() {}, stroke() {}, scale() {}, translate() {},
+    fillRect(...args) { calls.rects.push(args); },
+    strokeRect(...args) { calls.rects.push(args); },
+    fillText(text, ...args) { calls.text.push(String(text)); },
+    drawImage(...args) { calls.images.push(args); },
+    createLinearGradient() { return gradient; }
+  };
+  return ctx;
+}
+function makeCanvas() {
+  const ctx = makeContext();
+  return { width: 0, height: 0, ctx, getContext() { return ctx; }, toDataURL() { return 'data:image/png;base64,synthetic'; } };
+}
+function loadRenderer(overrides = {}) {
+  const qrcode = makeQr();
+  const context = {
+    allCourses: [course], attempts: [attempt], certificates: [], config: course,
+    profile: () => ({ name: 'Fallback Name' }),
+    safeLessonImage: value => value || '',
+    esc: value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])),
+    fa: new Intl.NumberFormat('fa-IR'),
+    certificateLogoCache: new Map(), certificateLogoReadyCache: new Map(), certificateImageCache: new Map(),
+    Image: FakeImage, qrcode, window: { qrcode },
+    document: { createElement: () => makeCanvas() },
+    ...overrides
+  };
+  vm.createContext(context);
+  vm.runInContext(renderer, context, { filename: 'certificate-renderer.js' });
+  return context;
+}
+const forbidden = /PREVIEW|NOT VALID|SIMULATED|TEST DATA|TEST CERTIFICATE/i;
+
+test('exam certificate uses record-backed score, ID, date and matching attempt duration', () => {
+  const api = loadRenderer();
+  const model = api.certificateModel(cert);
+  assert.equal(model.holder, 'Babak Moradvand');
+  assert.equal(model.courseName, cert.course_name);
+  assert.equal(model.score, 92);
+  assert.equal(model.hours, 2);
+  assert.equal(model.certId, cert.cert_id);
+  assert.equal(model.issuedAt, cert.issued_at);
+  assert.equal(model.verifyUrl, course.certificate.verifyBaseUrl + cert.cert_id);
+});
+
+test('issued certificate HTML matches the reference structure and contains no test wording', () => {
+  const api = loadRenderer();
+  const html = api.certificateHtml(api.certificateModel(cert));
+  assert.match(html, /ra-certificate-wrap/);
+  assert.match(html, /Certificate of Completion/);
+  assert.match(html, /Babak Moradvand/);
+  assert.match(html, /92%/);
+  assert.match(html, /2\.00 H \/ 120 MIN/);
+  assert.match(html, /21 OCT 2026/);
+  assert.match(html, /7d2f0f84-8d65-4f2f-9a51-0f8f3f0f9a11/);
+  assert.match(html, /Elham Talebi/);
+  assert.match(html, /Babak Moradvand/);
+  assert.match(html, /SCAN TO VERIFY/);
+  assert.match(html, /data-qr="https:\/\/puttclub\.ir\/certificate\.html\?c=/);
+  assert.equal((html.match(/ra-cert-meta-box/g) || []).length, 4);
+  assert.equal((html.match(/ra-signatures/g) || []).length, 1);
+  assert.doesNotMatch(html, forbidden);
+});
+
+test('manual certificate omits disabled score and hours instead of inventing values', () => {
+  const api = loadRenderer();
+  const manual = { ...cert, issue_type: 'manual', award_title: 'Certificate of Recognition', score: 88, hours: 24, display_fields: { score: false, hours: false } };
+  const model = api.certificateModel(manual);
+  assert.equal(model.score, null);
+  assert.equal(model.hours, null);
+  assert.equal(model.scoreLabel, 'EVALUATION SCORE');
+  const html = api.certificateHtml(model);
+  assert.match(html, /Certificate of Recognition/);
+  assert.match(html, /—/);
+  assert.doesNotMatch(html, /88%|24\.00 H/);
+  assert.doesNotMatch(html, forbidden);
+});
+
+test('duration is omitted when there is no valid matching attempt', () => {
+  const api = loadRenderer({ attempts: [{ ...attempt, finished_at: '2026-10-21T09:00:00.000Z' }] });
+  assert.equal(api.certificateModel(cert).hours, null);
+  const noAttempt = loadRenderer({ attempts: [] });
+  assert.equal(noAttempt.certificateModel(cert).hours, null);
+});
+
+test('certificate text is escaped and missing values remain blank markers', () => {
+  const api = loadRenderer();
+  const html = api.certificateHtml(api.certificateModel({ ...cert, holder_name: '<script>alert(1)</script>', score: null, issued_at: null }));
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /—/);
+  assert.doesNotMatch(html, forbidden);
+});
+
+test('admin design preview uses the same renderer without test or simulated wording', () => {
+  const api = loadRenderer();
+  const html = api.certificateDesignPreview();
+  assert.match(html, /ra-certificate-wrap/);
+  assert.match(html, /ra-cert-qr-placeholder/);
+  assert.doesNotMatch(html, forbidden);
+});
+
+test('landscape PNG renderer draws the real logo, QR, signatures and real fields', () => {
+  const api = loadRenderer();
+  const canvas = api.certificateCanvas(cert, cert.cert_id, 'landscape');
+  assert.equal(canvas.width, 1600);
+  assert.equal(canvas.height, 1120);
+  assert.equal(canvas.ctx.calls.images.length, 1, 'real logo must be drawn');
+  const text = canvas.ctx.calls.text.join('\n');
+  assert.match(text, /Babak Moradvand/);
+  assert.match(text, /The Putt Club Level 1 online Rules exam/);
+  assert.match(text, /92%/);
+  assert.match(text, /2\.00 H \/ 120 MIN/);
+  assert.match(text, /21 OCT 2026/);
+  assert.match(text, /7d2f0f84-8d65-4f2f-9a51-0f8f3f0f9a11/);
+  assert.ok(canvas.ctx.calls.rects.length > 100, 'QR modules must be drawn');
+  assert.ok(canvas.ctx.calls.curves >= 4, 'both signature paths must be drawn');
+  assert.ok(!canvas.ctx.calls.text.includes('P'), 'synthetic P emblem must not be drawn');
+  assert.doesNotMatch(text, forbidden);
+});
+
+test('preview cache and PNG export use the same canvas renderer', async () => {
+  const api = loadRenderer();
+  const first = await api.certificateImageData(cert, cert.cert_id, 'landscape');
+  const second = await api.certificateImageData(cert, cert.cert_id, 'landscape');
+  assert.equal(first, 'data:image/png;base64,synthetic');
+  assert.equal(second, first);
+  assert.equal(api.certificateImageCache.size, 1);
+});
+
+test('certificate CSS keeps one responsive reference-matched renderer', () => {
+  assert.match(source, /\.ra-certificate-wrap\{[^}]*container-type:inline-size/);
+  assert.match(source, /\.ra-certificate\{[^}]*aspect-ratio:10\/7/);
+  assert.match(source, /\.ra-cert-meta-grid\{[^}]*grid-template-columns:repeat\(4/);
+  assert.doesNotMatch(source, /\.ra-cert-verified\{/);
+});

@@ -33,10 +33,10 @@ Deno.serve(async(req:Request)=>{
    const u=new URL(req.url), action=u.searchParams.get("action");
    if(action!=="verify")return json({ok:false,error:"Use POST"},405);
    const id=u.searchParams.get("id")||"";if(!/^[0-9a-f-]{36}$/i.test(id))return json({ok:false,valid:false,error:"شناسهٔ گواهی نامعتبر است"},400);
-   const {data,error}=await db.from("ga_rules_certificates").select("cert_id,course_id,holder_name,course_name,score,issue_type,award_type,issued_at,valid_until,revoked_at").eq("cert_id",id).maybeSingle();
+   const {data,error}=await db.from("ga_rules_certificates").select("cert_id,course_id,holder_name,course_name,award_title,score,hours,display_fields,issue_type,award_type,issued_at,valid_until,revoked_at").eq("cert_id",id).maybeSingle();
    if(error)throw error;if(!data)return json({ok:true,valid:false,status:"not_found"});
    const valid=!data.revoked_at&&(!data.valid_until||new Date(data.valid_until).getTime()>Date.now());
-   return json({ok:true,valid,status:data.revoked_at?"revoked":valid?"valid":"expired",holder:data.holder_name,course:data.course_name,score:data.score,issueType:data.issue_type||"exam",awardType:data.award_type||null,issuedAt:data.issued_at,validUntil:data.valid_until});
+   return json({ok:true,valid,status:data.revoked_at?"revoked":valid?"valid":"expired",holder:data.holder_name,course:data.course_name,awardTitle:data.award_title||null,score:data.score,hours:data.hours,displayFields:data.display_fields||{},issueType:data.issue_type||"exam",awardType:data.award_type||null,issuedAt:data.issued_at,validUntil:data.valid_until});
   }
   if(req.method!=="POST")return json({ok:false,error:"POST only"},405);
   const raw=await req.text();if(new TextEncoder().encode(raw).byteLength>2_000_000)return json({ok:false,error:"payload too large"},413);
@@ -50,7 +50,7 @@ Deno.serve(async(req:Request)=>{
    const [pr,at,cert]=await Promise.all([
     db.from("ga_rules_progress").select("progress,updated_at").eq("user_id",who.uid).maybeSingle(),
     db.from("ga_rules_attempts").select("id,user_id,username,display_name,course_id,section_id,status,score,passed,started_at,finished_at,answers,proctor_events,question_ids,current_index,question_deadline").eq("user_id",who.uid).eq("course_id",courseId).order("started_at",{ascending:false}).limit(100),
-    db.from("ga_rules_certificates").select("cert_id,attempt_id,course_id,holder_name,course_name,score,issue_type,award_type,issued_at,valid_until,revoked_at").eq("user_id",who.uid).order("issued_at",{ascending:false}).limit(20)
+    db.from("ga_rules_certificates").select("cert_id,attempt_id,course_id,holder_name,course_name,award_title,score,hours,display_fields,issue_type,award_type,issued_at,valid_until,revoked_at").eq("user_id",who.uid).order("issued_at",{ascending:false}).limit(20)
    ]);if(pr.error||at.error||cert.error)throw pr.error||at.error||cert.error;
    return json({ok:true,courses:who.admin?courses:courses.map(publicCourse),courseId,updatedAt:row?.updated_at||null,draft:!row,progress:courseProgress(pr.data?.progress,courseId),attempts:at.data||[],certificates:cert.data||[]});
   }
@@ -69,21 +69,30 @@ Deno.serve(async(req:Request)=>{
   }
   if(action==="admin_certificates"){
    if(!who.admin)return json({ok:false,error:"دسترسی مدیر لازم است"},403);
-   const {data,error}=await db.from("ga_rules_certificates").select("cert_id,attempt_id,user_id,course_id,holder_name,course_name,score,issue_type,award_type,notes,issued_by,issued_at,valid_until,revoked_at").order("issued_at",{ascending:false}).limit(250);if(error)throw error;return json({ok:true,certificates:data||[]});
+   const {data,error}=await db.from("ga_rules_certificates").select("cert_id,attempt_id,user_id,course_id,holder_name,course_name,award_title,score,hours,display_fields,issue_type,award_type,notes,issued_by,issued_at,valid_until,revoked_at").order("issued_at",{ascending:false}).limit(250);if(error)throw error;return json({ok:true,certificates:data||[]});
   }
   if(action==="manual_certificate_issue"){
    if(!who.admin)return json({ok:false,error:"صدور دستی فقط برای مدیر مجاز است"},403);
    const holder=String(body.holderName||"").trim().replace(/\s+/g," ");
    const title=String(body.awardTitle||"").trim().replace(/\s+/g," ");
    const kind=String(body.awardType||"");
+   const courseId=String(body.courseId||"").trim();
    const notes=String(body.reason||"").trim();
    const username=String(body.recipientUsername||"").trim().toLowerCase();
    const days=Number(body.validityDays)||0;
+   const scoreEnabled=body.scoreEnabled===true,hoursEnabled=body.hoursEnabled===true;
+   const scoreRaw=body.manualScore,hoursRaw=body.hours;
+   const score=scoreEnabled?Number(scoreRaw):null,hours=hoursEnabled?Number(hoursRaw):null;
    if(holder.length<2||holder.length>120)return json({ok:false,error:"نام دارنده باید بین ۲ تا ۱۲۰ نویسه باشد"},400);
    if(title.length<3||title.length>160)return json({ok:false,error:"عنوان مدرک باید بین ۳ تا ۱۶۰ نویسه باشد"},400);
-   if(!["staff","instructor"].includes(kind))return json({ok:false,error:"نوع مدرک نامعتبر است"},400);
-   if(notes.length<3||notes.length>500)return json({ok:false,error:"علت صدور را کوتاه و روشن وارد کنید (۳ تا ۵۰۰ نویسه)"},400);
+   if(!["staff","instructor","player","coach","other"].includes(kind))return json({ok:false,error:"نوع مدرک نامعتبر است"},400);
+   if(!courseId||courseId.length>120)return json({ok:false,error:"یک دورهٔ معتبر انتخاب کنید"},400);
+   if(notes.length<3||notes.length>500)return json({ok:false,error:"مبنای صدور را کوتاه و روشن وارد کنید (۳ تا ۵۰۰ نویسه)"},400);
+   if(scoreEnabled&&(scoreRaw==null||String(scoreRaw).trim()===""||!Number.isFinite(score)||score<0||score>100))return json({ok:false,error:"نمرهٔ ارزیابی دستی باید بین ۰ تا ۱۰۰ باشد"},400);
+   if(hoursEnabled&&(hoursRaw==null||String(hoursRaw).trim()===""||!Number.isFinite(hours)||hours<0||hours>10000))return json({ok:false,error:"ساعت آموزشی باید بین ۰ تا ۱۰٬۰۰۰ باشد"},400);
    if(!Number.isInteger(days)||days<0||days>36500)return json({ok:false,error:"مدت اعتبار نامعتبر است؛ صفر یعنی بدون انقضا"},400);
+   const row=await config(),course=getCourse(row,courseId);if(!course)return json({ok:false,error:"دورهٔ منتشرشده‌ای با این شناسه پیدا نشد"},404);
+   const courseName=String(course.certificate?.courseName||course.titleFa||course.title||courseId).trim();
    let recipientId:string|null=null;
    if(username){
     if(!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(username))return json({ok:false,error:"نام کاربری پیوندی نامعتبر است"},400);
@@ -94,9 +103,10 @@ Deno.serve(async(req:Request)=>{
    }
    const issued=new Date(),validUntil=days?new Date(issued.getTime()+days*86400000).toISOString():null;
    const {data:cert,error}=await db.from("ga_rules_certificates").insert({
-    attempt_id:null,user_id:recipientId,course_id:"manual-award",holder_name:holder,course_name:title,score:null,
-    issue_type:"manual",award_type:kind,notes,issued_by:who.uid,issued_at:issued.toISOString(),valid_until:validUntil
-   }).select("cert_id,attempt_id,user_id,course_id,holder_name,course_name,score,issue_type,award_type,notes,issued_by,issued_at,valid_until,revoked_at").single();
+    attempt_id:null,user_id:recipientId,course_id:courseId,holder_name:holder,course_name:courseName,award_title:title,
+    score,hours,display_fields:{score:scoreEnabled,hours:hoursEnabled},issue_type:"manual",award_type:kind,
+    notes,issued_by:who.uid,issued_at:issued.toISOString(),valid_until:validUntil
+   }).select("cert_id,attempt_id,user_id,course_id,holder_name,course_name,award_title,score,hours,display_fields,issue_type,award_type,notes,issued_by,issued_at,valid_until,revoked_at").single();
    if(error)throw error;
    return json({ok:true,certificate:cert});
   }

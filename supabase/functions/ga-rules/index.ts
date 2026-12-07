@@ -126,14 +126,18 @@ Deno.serve(async(req:Request)=>{
    if(ixSec>0){const {data:prev,error:pe}=await db.from('ga_rules_attempts').select('id').eq('user_id',who.uid).eq('course_id',courseId).eq('section_id',order[ixSec-1]).eq('status','complete').eq('passed',true).limit(1);if(pe)throw pe;if(!prev?.length)return json({ok:false,error:'ابتدا بخش قبلی را با موفقیت بگذرانید'},403);}
    if(action==="progress_page_start"){
     if(ix>done.length)return json({ok:false,error:"ابتدا صفحه‌های قبلی را کامل کنید"},409);
+    // A completed page is review-only: never create a new timed session for it.
+    if(done.includes(ix))return json({ok:true,progress:p,remainingSeconds:0,alreadyCompleted:true});
     p.activePage={sectionId:sec,pageIndex:ix,startedAt:Date.now()};
    }else{
+    // Make completion idempotent so revisiting or retrying cannot restart the timer.
+    if(done.includes(ix))return json({ok:true,progress:p,remainingSeconds:0,alreadyCompleted:true});
     const active=p.activePage;
     if(!active||active.sectionId!==sec||active.pageIndex!==ix)return json({ok:false,error:"جلسهٔ مطالعه نامعتبر است؛ صفحه را دوباره باز کنید"},409);
     const required=Math.max(0,Number(section.pages[ix].minSeconds??c.pageMinSeconds??60))*1000;
     const elapsed=Date.now()-Number(active.startedAt||0);
-    if(!done.includes(ix)&&elapsed<required)return json({ok:false,error:"برای رفتن به صفحهٔ بعد، زمان مطالعهٔ این صفحه کامل نشده است",remainingSeconds:Math.ceil((required-elapsed)/1000)},429);
-    if(!done.includes(ix)){done.push(ix);done.sort((a:number,b:number)=>a-b);}p.completedPages[sec]=done;p.lastSectionId=sec;p.lastPageIndex=Math.min(ix+1,section.pages.length-1);p.updatedAt=new Date().toISOString();
+    if(elapsed<required)return json({ok:false,error:"برای رفتن به صفحهٔ بعد، زمان مطالعهٔ این صفحه کامل نشده است",remainingSeconds:Math.ceil((required-elapsed)/1000)},429);
+    done.push(ix);done.sort((a:number,b:number)=>a-b);p.completedPages[sec]=done;p.lastSectionId=sec;p.lastPageIndex=Math.min(ix+1,section.pages.length-1);p.updatedAt=new Date().toISOString();
     p.activePage=null;
    }
    store.courses[courseId]=p;const {error}=await db.from("ga_rules_progress").upsert({user_id:who.uid,progress:store,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)throw error;return json({ok:true,progress:p,remainingSeconds:0});

@@ -768,6 +768,12 @@
       else page = 'memberzone';
     }
     currentPage = page;
+    const isTrainingPage = page === 'training';
+    document.body.classList.toggle('training-page', isTrainingPage);
+    document.body.classList.toggle('training-nav-collapsed', isTrainingPage);
+    document.body.classList.remove('nav-open');
+    const trainingMenu = $('#training-menu-toggle');
+    if (trainingMenu) trainingMenu.setAttribute('aria-expanded', 'false');
     $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === page));
     renderMemberMobileNav(rec, page);
     const viewEl = $('#view');
@@ -5223,6 +5229,13 @@ const stCal = hasUpcoming ? $('#st-cal') : null;
     $$('.nav-item').forEach(n => n.addEventListener('click', () => { go(n.dataset.page); closeNav(); }));
     const mb = $('#menu-btn');
     if (mb) mb.addEventListener('click', () => document.body.classList.toggle('nav-open'));
+    const trainingToggle = $('#training-menu-toggle');
+    if (trainingToggle) trainingToggle.addEventListener('click', () => {
+      const phone = window.matchMedia('(max-width: 760px)').matches || document.documentElement.classList.contains('phone-mode');
+      if (phone) document.body.classList.toggle('nav-open');
+      else document.body.classList.toggle('training-nav-collapsed');
+      trainingToggle.setAttribute('aria-expanded', String(phone ? document.body.classList.contains('nav-open') : !document.body.classList.contains('training-nav-collapsed')));
+    });
     const ov = $('#nav-overlay');
     if (ov) ov.addEventListener('click', closeNav);
     $('#logout-btn').addEventListener('click', logout);

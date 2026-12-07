@@ -476,3 +476,7 @@ html.phone-mode .earth-pa-grid{grid-template-columns:repeat(2,minmax(0,1fr)) !im
 html.phone-mode .earth-stage{height:300px}
 html.phone-mode .em-btn,html.phone-mode .em-swatch{width:28px;height:28px}
 html.phone-mode .em-tl{top:6px;left:6px;gap:4px}
+
+/* Training navigation toggle: the existing drawer behavior remains unchanged elsewhere. */
+html.phone-mode body.training-page .training-menu-toggle{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:9px 12px;font-size:13px}
+@media(min-width:761px){html.phone-mode body.training-nav-collapsed .sidebar{right:calc(-1 * min(88vw, 320px))}html.phone-mode body.training-nav-collapsed .main{margin-right:0}}

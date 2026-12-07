@@ -1,0 +1,182 @@
+import { SEED } from "./seed.ts";
+// Putt Club Rules Academy — private course/admin API and public certificate verifier.
+// All attempts, cooldowns and scores are verified server-side; webcam is never uploaded.
+import { createClient } from "jsr:@supabase/supabase-js@2";
+const url=Deno.env.get("SUPABASE_URL")||"", key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
+const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+const CORS={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type","Access-Control-Allow-Methods":"GET, POST, OPTIONS"};
+const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...CORS,"Content-Type":"application/json"}});
+const obj=(x:any)=>!!x&&typeof x==="object"&&!Array.isArray(x);
+function shuffle<T>(a:T[]):T[]{const x=[...a];for(let i=x.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[x[i],x[j]]=[x[j],x[i]];}return x;}
+async function identity(req:Request){
+ const t=(req.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim(); if(!t) return null;
+ const {data,error}=await db.auth.getUser(t); if(error||!data.user) return null;
+ const uid=data.user.id;
+ const [a,m]=await Promise.all([
+  db.from("adminpanel_access").select("role,active").eq("user_id",uid).eq("active",true).maybeSingle(),
+  db.from("ga_accounts").select("username,name,role,active,pid").eq("user_id",uid).eq("active",true).maybeSingle()
+ ]);
+ const admin=!!(a.data&&["owner","admin"].includes(a.data.role))||!!(m.data&&m.data.role==="admin");
+ if(!admin&&!m.data) return null;
+ return {uid,username:m.data?.username||data.user.email||"admin",name:m.data?.name||m.data?.username||"مدیر",admin};
+}
+async function config(){const {data,error}=await db.from("ga_rules_config").select("config,updated_at").eq("id",true).maybeSingle();if(error)throw error;return data;}
+function coursesOf(row:any):any[]{const c=row?.config;if(Array.isArray(c?.courses))return c.courses;if(c&&Array.isArray(c.sections))return [c];return [];}
+function getCourse(row:any,id:string):any|null{return coursesOf(row).find((x:any)=>String(x.id)===id)||null;}
+function publicCourse(c:any){const v=structuredClone(c);v.questions=(v.questions||[]).map((q:any)=>{const x={...q};delete x.correctOptionId;return x;});return v;}
+function courseProgress(raw:any,id:string){if(raw&&obj(raw.courses))return obj(raw.courses[id])?raw.courses[id]:{};if(raw&&raw.completedPages)return raw;return {}; }
+function fail(e:any){const s=String(e?.message||e);return json({ok:false,error:s},/۲۴ ساعت|هفت روز|قبلاً|پیش از آزمون|قبلی|مجاز بعدی/i.test(s)?429:400);}
+Deno.serve(async(req:Request)=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:CORS});
+ try{
+  if(req.method==="GET"){
+   const u=new URL(req.url), action=u.searchParams.get("action");
+   if(action!=="verify")return json({ok:false,error:"Use POST"},405);
+   const id=u.searchParams.get("id")||"";if(!/^[0-9a-f-]{36}$/i.test(id))return json({ok:false,valid:false,error:"شناسهٔ گواهی نامعتبر است"},400);
+   const {data,error}=await db.from("ga_rules_certificates").select("cert_id,course_id,holder_name,course_name,score,issue_type,award_type,issued_at,valid_until,revoked_at").eq("cert_id",id).maybeSingle();
+   if(error)throw error;if(!data)return json({ok:true,valid:false,status:"not_found"});
+   const valid=!data.revoked_at&&(!data.valid_until||new Date(data.valid_until).getTime()>Date.now());
+   return json({ok:true,valid,status:data.revoked_at?"revoked":valid?"valid":"expired",holder:data.holder_name,course:data.course_name,score:data.score,issueType:data.issue_type||"exam",awardType:data.award_type||null,issuedAt:data.issued_at,validUntil:data.valid_until});
+  }
+  if(req.method!=="POST")return json({ok:false,error:"POST only"},405);
+  const raw=await req.text();if(new TextEncoder().encode(raw).byteLength>2_000_000)return json({ok:false,error:"payload too large"},413);
+  const body=JSON.parse(raw);if(!obj(body))return json({ok:false,error:"invalid body"},400);
+  const who=await identity(req);if(!who)return json({ok:false,error:"ورود معتبر لازم است"},401);
+  const action=String(body.action||"");
+  if(action==="get"){
+   const row=await config();let courses=coursesOf(row);if(!courses.length&&who.admin)courses=[SEED];
+   if(!courses.length)return json({ok:true,courses:[],progress:{},attempts:[],certificates:[]});
+   const courseId=String(body.courseId||courses[0].id),selected=getCourse({config:{courses}},courseId)||courses[0];
+   const [pr,at,cert]=await Promise.all([
+    db.from("ga_rules_progress").select("progress,updated_at").eq("user_id",who.uid).maybeSingle(),
+    db.from("ga_rules_attempts").select("id,user_id,username,display_name,course_id,section_id,status,score,passed,started_at,finished_at,answers,proctor_events,question_ids,current_index,question_deadline").eq("user_id",who.uid).eq("course_id",courseId).order("started_at",{ascending:false}).limit(100),
+    db.from("ga_rules_certificates").select("cert_id,attempt_id,course_id,holder_name,course_name,score,issue_type,award_type,issued_at,valid_until,revoked_at").eq("user_id",who.uid).order("issued_at",{ascending:false}).limit(20)
+   ]);if(pr.error||at.error||cert.error)throw pr.error||at.error||cert.error;
+   return json({ok:true,courses:who.admin?courses:courses.map(publicCourse),courseId,updatedAt:row?.updated_at||null,draft:!row,progress:courseProgress(pr.data?.progress,courseId),attempts:at.data||[],certificates:cert.data||[]});
+  }
+  if(action==="config_save"){
+   if(!who.admin)return json({ok:false,error:"فقط مدیر آموزش می‌تواند محتوا و تنظیمات را تغییر دهد"},403);
+   const list=Array.isArray(body.courses)?body.courses:[];if(!list.length||list.length>50||list.some((c:any)=>!obj(c)||!c.id||!Array.isArray(c.sections)||!Array.isArray(c.questions)||c.questions.length>500))return json({ok:false,error:"ساختار دوره‌ها نامعتبر است"},400);
+   const ids=new Set<string>();for(const c of list){if(ids.has(String(c.id)))return json({ok:false,error:"شناسهٔ دوره تکراری است"},400);ids.add(String(c.id));}
+   const {error}=await db.from("ga_rules_config").upsert({id:true,config:{courses:list},updated_at:new Date().toISOString(),updated_by:who.uid},{onConflict:"id"});if(error)throw error;
+   return json({ok:true,updatedAt:new Date().toISOString()});
+  }
+  if(action==="admin_attempts"){
+   if(!who.admin)return json({ok:false,error:"دسترسی مدیر لازم است"},403);
+   const limit=Math.max(1,Math.min(250,Number(body.limit)||150));
+   const {data,error}=await db.from("ga_rules_attempts").select("id,user_id,username,display_name,course_id,section_id,status,score,passed,started_at,finished_at,answers,proctor_events,question_ids").order("started_at",{ascending:false}).limit(limit);if(error)throw error;
+   return json({ok:true,attempts:data||[]});
+  }
+  if(action==="admin_certificates"){
+   if(!who.admin)return json({ok:false,error:"دسترسی مدیر لازم است"},403);
+   const {data,error}=await db.from("ga_rules_certificates").select("cert_id,attempt_id,user_id,course_id,holder_name,course_name,score,issue_type,award_type,notes,issued_by,issued_at,valid_until,revoked_at").order("issued_at",{ascending:false}).limit(250);if(error)throw error;return json({ok:true,certificates:data||[]});
+  }
+  if(action==="manual_certificate_issue"){
+   if(!who.admin)return json({ok:false,error:"صدور دستی فقط برای مدیر مجاز است"},403);
+   const holder=String(body.holderName||"").trim().replace(/\s+/g," ");
+   const title=String(body.awardTitle||"").trim().replace(/\s+/g," ");
+   const kind=String(body.awardType||"");
+   const notes=String(body.reason||"").trim();
+   const username=String(body.recipientUsername||"").trim().toLowerCase();
+   const days=Number(body.validityDays)||0;
+   if(holder.length<2||holder.length>120)return json({ok:false,error:"نام دارنده باید بین ۲ تا ۱۲۰ نویسه باشد"},400);
+   if(title.length<3||title.length>160)return json({ok:false,error:"عنوان مدرک باید بین ۳ تا ۱۶۰ نویسه باشد"},400);
+   if(!["staff","instructor"].includes(kind))return json({ok:false,error:"نوع مدرک نامعتبر است"},400);
+   if(notes.length<3||notes.length>500)return json({ok:false,error:"علت صدور را کوتاه و روشن وارد کنید (۳ تا ۵۰۰ نویسه)"},400);
+   if(!Number.isInteger(days)||days<0||days>36500)return json({ok:false,error:"مدت اعتبار نامعتبر است؛ صفر یعنی بدون انقضا"},400);
+   let recipientId:string|null=null;
+   if(username){
+    if(!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(username))return json({ok:false,error:"نام کاربری پیوندی نامعتبر است"},400);
+    const {data:account,error:accountError}=await db.from("ga_accounts").select("user_id,name,active").eq("username",username).maybeSingle();
+    if(accountError)throw accountError;
+    if(!account||!account.active)return json({ok:false,error:"حساب فعال با این نام کاربری پیدا نشد؛ نام را بررسی کنید یا پیوند حساب را خالی بگذارید"},404);
+    recipientId=account.user_id;
+   }
+   const issued=new Date(),validUntil=days?new Date(issued.getTime()+days*86400000).toISOString():null;
+   const {data:cert,error}=await db.from("ga_rules_certificates").insert({
+    attempt_id:null,user_id:recipientId,course_id:"manual-award",holder_name:holder,course_name:title,score:null,
+    issue_type:"manual",award_type:kind,notes,issued_by:who.uid,issued_at:issued.toISOString(),valid_until:validUntil
+   }).select("cert_id,attempt_id,user_id,course_id,holder_name,course_name,score,issue_type,award_type,notes,issued_by,issued_at,valid_until,revoked_at").single();
+   if(error)throw error;
+   return json({ok:true,certificate:cert});
+  }
+  if(action==="certificate_revoke"){
+   if(!who.admin)return json({ok:false,error:"دسترسی مدیر لازم است"},403);
+   const {error}=await db.from("ga_rules_certificates").update({revoked_at:new Date().toISOString(),revoked_by:who.uid}).eq("cert_id",body.certId);if(error)throw error;return json({ok:true});
+  }
+  if(action==="progress_page_start"||action==="progress_page_done"){
+   const row=await config();if(!row)return json({ok:false,error:"مدیر هنوز دوره را منتشر نکرده است"},409);
+   const courseId=String(body.courseId||""),c=getCourse(row,courseId);if(!c)return json({ok:false,error:"دوره پیدا نشد"},404);
+   const sec=String(body.sectionId||""), ix=Number(body.pageIndex);const section=(c.sections||[]).find((s:any)=>s.id===sec);
+   if(!section||!Number.isInteger(ix)||ix<0||ix>=section.pages.length)return json({ok:false,error:"صفحه نامعتبر است"},400);
+   const {data:old,error:e1}=await db.from("ga_rules_progress").select("progress").eq("user_id",who.uid).maybeSingle();if(e1)throw e1;
+   const store=obj(old?.progress)?structuredClone(old!.progress):{};store.courses=obj(store.courses)?store.courses:{};const p=courseProgress(store,courseId);p.completedPages=obj(p.completedPages)?p.completedPages:{};
+   const done=Array.isArray(p.completedPages[sec])?p.completedPages[sec]:[];
+   const order=(c.sections||[]).map((x:any)=>String(x.id));const ixSec=order.indexOf(sec);
+   if(ixSec>0){const {data:prev,error:pe}=await db.from('ga_rules_attempts').select('id').eq('user_id',who.uid).eq('course_id',courseId).eq('section_id',order[ixSec-1]).eq('status','complete').eq('passed',true).limit(1);if(pe)throw pe;if(!prev?.length)return json({ok:false,error:'ابتدا بخش قبلی را با موفقیت بگذرانید'},403);}
+   if(action==="progress_page_start"){
+    if(ix>done.length)return json({ok:false,error:"ابتدا صفحه‌های قبلی را کامل کنید"},409);
+    p.activePage={sectionId:sec,pageIndex:ix,startedAt:Date.now()};
+   }else{
+    const active=p.activePage;
+    if(!active||active.sectionId!==sec||active.pageIndex!==ix)return json({ok:false,error:"جلسهٔ مطالعه نامعتبر است؛ صفحه را دوباره باز کنید"},409);
+    const required=Math.max(0,Number(section.pages[ix].minSeconds??c.pageMinSeconds??60))*1000;
+    const elapsed=Date.now()-Number(active.startedAt||0);
+    if(!done.includes(ix)&&elapsed<required)return json({ok:false,error:"برای رفتن به صفحهٔ بعد، زمان مطالعهٔ این صفحه کامل نشده است",remainingSeconds:Math.ceil((required-elapsed)/1000)},429);
+    if(!done.includes(ix)){done.push(ix);done.sort((a:number,b:number)=>a-b);}p.completedPages[sec]=done;p.lastSectionId=sec;p.lastPageIndex=Math.min(ix+1,section.pages.length-1);p.updatedAt=new Date().toISOString();
+    p.activePage=null;
+   }
+   store.courses[courseId]=p;const {error}=await db.from("ga_rules_progress").upsert({user_id:who.uid,progress:store,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)throw error;return json({ok:true,progress:p,remainingSeconds:0});
+  }
+  if(action==="progress_page_back"){
+   const row=await config();if(!row)return json({ok:false,error:"دوره منتشر نشده"},409);const courseId=String(body.courseId||""),c=getCourse(row,courseId);if(!c)return json({ok:false,error:"دوره پیدا نشد"},404);
+   const sec=String(body.sectionId||""),ix=Number(body.pageIndex);const section=(c.sections||[]).find((s:any)=>s.id===sec);if(!section||!Number.isInteger(ix)||ix<0||ix>=section.pages.length)return json({ok:false,error:"صفحه نامعتبر"},400);
+   const secOrder=(c.sections||[]).map((x:any)=>String(x.id)),secPos=secOrder.indexOf(sec);if(secPos>0){const {data:prev,error:pe}=await db.from('ga_rules_attempts').select('id').eq('user_id',who.uid).eq('course_id',courseId).eq('section_id',secOrder[secPos-1]).eq('status','complete').eq('passed',true).limit(1);if(pe)throw pe;if(!prev?.length)return json({ok:false,error:'ابتدا بخش قبلی را با موفقیت بگذرانید'},403);}
+   const {data:old,error:e1}=await db.from("ga_rules_progress").select("progress").eq("user_id",who.uid).maybeSingle();if(e1)throw e1;const store=obj(old?.progress)?structuredClone(old!.progress):{};store.courses=obj(store.courses)?store.courses:{};const p=courseProgress(store,courseId);p.completedPages=obj(p.completedPages)?p.completedPages:{};if(ix>(p.completedPages[sec]||[]).length)return json({ok:false,error:"ابتدا صفحه‌های قبلی را کامل کنید"},409);p.activePage={sectionId:sec,pageIndex:ix,startedAt:Date.now()};store.courses[courseId]=p;
+   const {error}=await db.from("ga_rules_progress").upsert({user_id:who.uid,progress:store,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)throw error;return json({ok:true,progress:p});
+  }
+  if(action==="start_attempt"){
+   if(who.admin)return json({ok:false,error:"آزمون باید با حساب عضو انجام شود"},403);
+   const row=await config();if(!row)return json({ok:false,error:"مدیر هنوز دوره را منتشر نکرده است"},409);const courseId=String(body.courseId||""),c=getCourse(row,courseId);if(!c)return json({ok:false,error:"دوره پیدا نشد"},404);
+   const sec=String(body.sectionId||""),sectionIndex=(c.sections||[]).findIndex((x:any)=>String(x.id)===sec),section=sec==='final'?null:c.sections?.[sectionIndex];
+   if(sec!=='final'&&!section)return json({ok:false,error:'بخش نامعتبر است'},400);
+   const questions=(c.questions||[]).filter((q:any)=>q.sectionId===sec&&q.active!==false);
+   if(sec!=='final'){
+    const {data:pr,error:pe}=await db.from('ga_rules_progress').select('progress').eq('user_id',who.uid).maybeSingle();if(pe)throw pe;
+    const rp=courseProgress(pr?.progress,courseId);const done=Array.isArray(rp.completedPages?.[sec])?rp.completedPages[sec]:[];
+    if(done.length<section.pages.length)return json({ok:false,error:'ابتدا همهٔ صفحه‌های آموزشی این بخش را کامل کنید'},403);
+   }
+   const expected=sec==='final'?Math.max(1,Math.min(200,Number(c.final?.questionCount)||50)):Math.max(1,Math.min(200,Number(section.questionCount)||10));
+   if(questions.length<expected)return json({ok:false,error:`بانک سؤال ${sec} ناقص است (${questions.length}/${expected})`},409);
+   const qids=shuffle(questions).slice(0,expected).map((q:any)=>String(q.id));
+   const requiredSections=sec==='final'?(c.sections||[]).map((x:any)=>String(x.id)):(c.sections||[]).slice(0,sectionIndex).map((x:any)=>String(x.id));
+   const timerById=new Map(questions.map((q:any)=>[String(q.id),Math.max(1,Math.min(600,Number(q.seconds)||Number(c.questionSeconds)||15))]));
+   const qSeconds=qids.map(id=>timerById.get(id)||Math.max(1,Math.min(600,Number(c.questionSeconds)||15)));
+   const result=await db.rpc("ga_rules_start_attempt",{p_user_id:who.uid,p_username:who.username,p_display_name:who.name,p_course_id:c.id||courseId,p_section_id:sec,p_required_sections:requiredSections,p_question_ids:qids,p_question_seconds:qSeconds,p_pass_percent:Math.max(1,Math.min(100,Number(c.passPercent)||80)),p_daily_retry_hours:Math.max(1,Math.min(720,Number(c.dailyRetryHours)||24)),p_final_retry_days:Math.max(1,Math.min(90,Number(c.finalRetryDays)||7))});
+   if(result.error)throw result.error;const a=result.data.attempt;
+   return json({ok:true,attempt:{id:a.id,sectionId:a.section_id,questionIds:a.question_ids,currentIndex:a.current_index,deadline:a.question_deadline,questionSeconds:a.question_seconds_list?.[a.current_index]||a.question_seconds,resumed:result.data.resumed}});
+  }
+  if(action==="answer"){
+   if(who.admin)return json({ok:false,error:"فقط عضو می‌تواند آزمون دهد"},403);
+   const row=await config();if(!row)return json({ok:false,error:"دوره منتشر نشده"},409);
+   const {data:a,error:e}=await db.from("ga_rules_attempts").select("id,user_id,course_id,section_id,question_ids,current_index,status").eq("id",body.attemptId).eq("user_id",who.uid).maybeSingle();if(e)throw e;if(!a)return json({ok:false,error:"آزمون پیدا نشد"},404);const c=getCourse(row,a.course_id);if(!c)return json({ok:false,error:"دورهٔ آزمون حذف شده"},404);
+   const qid=a.question_ids[a.current_index],q=(c.questions||[]).find((x:any)=>x.id===qid);if(!q)return json({ok:false,error:"سؤال آزمون در مخزن پیدا نشد"},409);
+   const choice=String(body.choice||"");const correct=choice===q.correctOptionId;
+   const result=await db.rpc("ga_rules_record_answer",{p_attempt_id:a.id,p_user_id:who.uid,p_choice:choice,p_correct:correct});if(result.error)throw result.error;
+   const r=result.data;
+   if(r.complete&&a.section_id==="final"&&r.passed){
+    const issued=new Date();const validity=Math.max(0,Number(c.certificate?.validityDays)||0);const validUntil=validity?new Date(issued.getTime()+validity*86400000).toISOString():null;
+    await db.from("ga_rules_certificates").upsert({attempt_id:a.id,user_id:who.uid,course_id:a.course_id,holder_name:who.name,course_name:c.certificate?.courseName||c.title,score:r.score,issued_at:issued.toISOString(),valid_until:validUntil},{onConflict:"attempt_id"});
+    const {data:cert}=await db.from("ga_rules_certificates").select("cert_id,issued_at,valid_until,holder_name,course_name,score").eq("attempt_id",a.id).maybeSingle();r.certificate=cert;
+   }
+   return json({ok:true,result:r});
+  }
+  if(action==="proctor_event"){
+   if(who.admin)return json({ok:true});
+   const id=String(body.attemptId||""),event=String(body.event||"").slice(0,40);if(!id||!['tab_hidden','camera_lost','fullscreen_exit','camera_ready'].includes(event))return json({ok:false,error:"رویداد نامعتبر"},400);
+   const {data:a,error}=await db.from("ga_rules_attempts").select("proctor_events,status").eq("id",id).eq("user_id",who.uid).maybeSingle();if(error)throw error;if(!a||a.status!="active")return json({ok:true});
+   const events=Array.isArray(a.proctor_events)?a.proctor_events:[];events.push({event,at:new Date().toISOString()});await db.from("ga_rules_attempts").update({proctor_events:events.slice(-200)}).eq("id",id).eq("user_id",who.uid);return json({ok:true});
+  }
+  return json({ok:false,error:"عملیات ناشناخته"},400);
+ }catch(e){return fail(e);}
+});

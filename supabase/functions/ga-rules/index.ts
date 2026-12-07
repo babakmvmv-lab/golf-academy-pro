@@ -7,6 +7,7 @@ const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false
 const CORS={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type","Access-Control-Allow-Methods":"GET, POST, OPTIONS"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...CORS,"Content-Type":"application/json"}});
 const obj=(x:any)=>!!x&&typeof x==="object"&&!Array.isArray(x);
+const preQuestionStuck=(a:any,now=Date.now())=>{if(a?.status!=="active"||!a.question_deadline||Date.parse(a.question_deadline)>now)return false;const answerCount=Array.isArray(a.answers)?a.answers.length:0;const cameraReady=Array.isArray(a.proctor_events)&&a.proctor_events.some((e:any)=>e?.event==="camera_ready");return answerCount===0&&!cameraReady;};
 function shuffle<T>(a:T[]):T[]{const x=[...a];for(let i=x.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[x[i],x[j]]=[x[j],x[i]];}return x;}
 async function identity(req:Request){
  const t=(req.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim(); if(!t) return null;
@@ -102,13 +103,13 @@ Deno.serve(async(req:Request)=>{
    if(sectionId!=="final"&&!course.sections?.some((x:any)=>String(x.id)===sectionId))return await respond({ok:false,error:"بخش پیدا نشد"},404);
    const {data:successful,error:successfulError}=await db.from("ga_rules_attempts").select("id").eq("user_id",targetUserId).eq("course_id",courseId).eq("section_id",sectionId).eq("status","complete").eq("passed",true).limit(1);
    if(successfulError)throw successfulError;if(successful?.length)return await respond({ok:false,error:"این عضو قبلاً همین آزمون را با موفقیت گذرانده است؛ مجوز تکرار صادر نمی‌شود"},409);
-   const {data:last,error:lastError}=await db.from("ga_rules_attempts").select("id,user_id,username,display_name,status,passed,started_at,finished_at").eq("user_id",targetUserId).eq("course_id",courseId).eq("section_id",sectionId).order("started_at",{ascending:false}).limit(1).maybeSingle();
+   const {data:last,error:lastError}=await db.from("ga_rules_attempts").select("id,user_id,username,display_name,status,passed,started_at,finished_at,question_deadline,answers,proctor_events").eq("user_id",targetUserId).eq("course_id",courseId).eq("section_id",sectionId).order("started_at",{ascending:false}).limit(1).maybeSingle();
    if(lastError)throw lastError;if(!last)return await respond({ok:false,error:"برای این عضو در این بخش تلاش آزمونی پیدا نشد"},404);
-   const activeExpired=last.status==="active"&&Date.now()-Date.parse(last.started_at)>=2*60*60*1000;
-   const failed=last.passed!==true&&(last.passed===false||last.status==="abandoned"||activeExpired);
-   if(!failed)return await respond({ok:false,error:"فقط برای تلاش ناموفق یا آزمون رهاشده می‌توان مهلت را برداشت"},409);
+   const stuckActive=preQuestionStuck(last),activeExpired=last.status==="active"&&Date.now()-Date.parse(last.started_at)>=2*60*60*1000;
+   const failed=last.passed!==true&&(last.passed===false||last.status==="abandoned"||activeExpired||stuckActive);
+   if(!failed)return await respond({ok:false,error:"فقط برای تلاش ناموفق، آزمون رهاشده یا تلاش متوقف‌شده پیش از پاسخ می‌توان مهلت را برداشت"},409);
    const retryMs=sectionId==="final"?Math.max(1,Math.min(90,Number(course.finalRetryDays)||7))*86400000:Math.max(1,Math.min(720,Number(course.dailyRetryHours)||24))*3600000;
-   const retryAt=(activeExpired?Date.now():new Date(last.finished_at||last.started_at).getTime())+retryMs;
+   const retryAt=(activeExpired||stuckActive?Date.now():new Date(last.finished_at||last.started_at).getTime())+retryMs;
    if(Date.now()>=retryAt)return await respond({ok:false,error:"مهلت محدودیت تمام شده؛ عضو می‌تواند آزمون را عادی شروع کند"},409);
    const retrySeconds=Math.ceil(retryMs/1000);
    const {data:grant,error:grantError}=await db.rpc("ga_rules_admin_retry_grant",{p_user_id:targetUserId,p_course_id:courseId,p_section_id:sectionId,p_attempt_id:last.id,p_granted_by:who.uid,p_reason:reason,p_retry_seconds:retrySeconds});
@@ -119,7 +120,7 @@ Deno.serve(async(req:Request)=>{
   if(action==="admin_attempts"){
    if(!who.admin)return await respond({ok:false,error:"دسترسی مدیر لازم است"},403);
    const limit=Math.max(1,Math.min(250,Number(body.limit)||150));
-   const {data,error}=await db.from("ga_rules_attempts").select("id,user_id,username,display_name,course_id,section_id,status,score,passed,started_at,finished_at,answers,proctor_events,question_ids").order("started_at",{ascending:false}).limit(limit);if(error)throw error;
+   const {data,error}=await db.from("ga_rules_attempts").select("id,user_id,username,display_name,course_id,section_id,status,score,passed,started_at,finished_at,current_index,question_deadline,answers,proctor_events,question_ids").order("started_at",{ascending:false}).limit(limit);if(error)throw error;
    return await respond({ok:true,attempts:data||[]});
   }
   if(action==="admin_certificates"){

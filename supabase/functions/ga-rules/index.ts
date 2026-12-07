@@ -150,7 +150,6 @@ Deno.serve(async(req:Request)=>{
    const {error}=await db.from("ga_rules_progress").upsert({user_id:who.uid,progress:store,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)throw error;return json({ok:true,progress:p});
   }
   if(action==="start_attempt"){
-   if(who.admin)return json({ok:false,error:"آزمون باید با حساب عضو انجام شود"},403);
    const row=await config();if(!row)return json({ok:false,error:"مدیر هنوز دوره را منتشر نکرده است"},409);const courseId=String(body.courseId||""),c=getCourse(row,courseId);if(!c)return json({ok:false,error:"دوره پیدا نشد"},404);
    const sec=String(body.sectionId||""),sectionIndex=(c.sections||[]).findIndex((x:any)=>String(x.id)===sec),section=sec==='final'?null:c.sections?.[sectionIndex];
    if(sec!=='final'&&!section)return json({ok:false,error:'بخش نامعتبر است'},400);
@@ -171,7 +170,6 @@ Deno.serve(async(req:Request)=>{
    return json({ok:true,attempt:{id:a.id,sectionId:a.section_id,questionIds:a.question_ids,currentIndex:a.current_index,deadline:a.question_deadline,questionSeconds:a.question_seconds_list?.[a.current_index]||a.question_seconds,resumed:result.data.resumed}});
   }
   if(action==="answer"){
-   if(who.admin)return json({ok:false,error:"فقط عضو می‌تواند آزمون دهد"},403);
    const row=await config();if(!row)return json({ok:false,error:"دوره منتشر نشده"},409);
    const {data:a,error:e}=await db.from("ga_rules_attempts").select("id,user_id,course_id,section_id,question_ids,current_index,status").eq("id",body.attemptId).eq("user_id",who.uid).maybeSingle();if(e)throw e;if(!a)return json({ok:false,error:"آزمون پیدا نشد"},404);const c=getCourse(row,a.course_id);if(!c)return json({ok:false,error:"دورهٔ آزمون حذف شده"},404);
    const qid=a.question_ids[a.current_index],q=(c.questions||[]).find((x:any)=>x.id===qid);if(!q)return json({ok:false,error:"سؤال آزمون در مخزن پیدا نشد"},409);
@@ -186,7 +184,6 @@ Deno.serve(async(req:Request)=>{
    return json({ok:true,result:r});
   }
   if(action==="proctor_event"){
-   if(who.admin)return json({ok:true});
    const id=String(body.attemptId||""),event=String(body.event||"").slice(0,40);if(!id||!['tab_hidden','camera_lost','fullscreen_exit','camera_ready'].includes(event))return json({ok:false,error:"رویداد نامعتبر"},400);
    const {data:a,error}=await db.from("ga_rules_attempts").select("proctor_events,status").eq("id",id).eq("user_id",who.uid).maybeSingle();if(error)throw error;if(!a||a.status!="active")return json({ok:true});
    const events=Array.isArray(a.proctor_events)?a.proctor_events:[];events.push({event,at:new Date().toISOString()});await db.from("ga_rules_attempts").update({proctor_events:events.slice(-200)}).eq("id",id).eq("user_id",who.uid);return json({ok:true});

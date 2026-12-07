@@ -77,7 +77,7 @@ if(location.protocol==='http:' && !/^(localhost|127\.0\.0\.1)$/.test(location.ho
 
 <!-- ═══════════ اپلیکیشن ═══════════ -->
 <div id="app">
-  <aside class="sidebar">
+  <aside class="sidebar" id="training-sidebar">
     <div class="brand">
       <div class="logo"><img src="assets/puttclub_logo.webp" alt="لوگوی آکادمی گلف پات کلاب — Putt Club"></div>
       <div>
@@ -124,6 +124,7 @@ if(location.protocol==='http:' && !/^(localhost|127\.0\.0\.1)$/.test(location.ho
   <main class="main">
     <div class="topbar">
       <button class="menu-btn" id="menu-btn" title="منو">☰</button>
+      <button class="training-menu-toggle" id="training-menu-toggle" type="button" aria-expanded="false" aria-controls="training-sidebar">☰ منوی آموزش</button>
       <div>
         <h1 id="top-title"><svg class="si" viewBox="0 0 24 24" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg> <span data-ui-label="nav.cmd">فرماندهی</span></h1>
         <div class="crumb" id="top-crumb">داشبورد</div>

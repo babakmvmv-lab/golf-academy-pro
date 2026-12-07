@@ -162,7 +162,17 @@ body{
 .side-foot .user b{color:var(--white)}
 
 /* ── محتوا ── */
-.main{margin-right:258px;padding:22px 26px 90px;position:relative}
+.main{margin-right:258px;padding:22px 26px 90px;position:relative;transition:margin-right .28s ease}
+
+/* آموزش: فضای بیشتر با منوی کناری جمع‌شونده؛ محدود به همین صفحه */
+.training-menu-toggle{display:none;align-items:center;gap:7px;min-height:40px;padding:8px 12px;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--gold-l);font:700 12px Tahoma,sans-serif;cursor:pointer;white-space:nowrap}
+body.training-page .training-menu-toggle{display:inline-flex}
+@media(min-width:761px){
+  .sidebar{transition:right .28s ease}
+  body.training-nav-collapsed .sidebar{right:-258px}
+  body.training-nav-collapsed .main{margin-right:0}
+}
+
 .topbar{
   display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:22px;flex-wrap:wrap;
 }

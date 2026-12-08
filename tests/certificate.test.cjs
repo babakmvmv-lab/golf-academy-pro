@@ -22,6 +22,8 @@ const course = {
     courseName: 'The Putt Club Level 1 online Rules exam',
     signer1: 'Elham Talebi',
     signer2: 'Babak Moradvand',
+    signer1Signature: 'signature-elham.webp',
+    signer2Signature: 'signature-babak.webp',
     logoUrl: 'assets/puttclub_logo.webp',
     verifyBaseUrl: 'https://puttclub.ir/certificate.html?c='
   }
@@ -55,7 +57,7 @@ function makeQr() {
   };
 }
 class FakeImage {
-  constructor() { this.complete = true; this.naturalWidth = 1254; this.naturalHeight = 1254; }
+  constructor() { this.complete = true; this.naturalWidth = 1200; this.naturalHeight = 400; }
   addEventListener() {}
   set src(value) { this._src = value; }
   get src() { return this._src; }
@@ -73,7 +75,9 @@ function makeContext() {
     strokeRect(...args) { calls.rects.push(args); },
     fillText(text, ...args) { calls.text.push(String(text)); },
     drawImage(...args) { calls.images.push(args); },
-    createLinearGradient() { return gradient; }
+    createLinearGradient() { return gradient; },
+    createRadialGradient() { return gradient; },
+    createPattern() { return {}; }
   };
   return ctx;
 }
@@ -90,6 +94,8 @@ function loadRenderer(overrides = {}) {
     esc: value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])),
     fa: new Intl.NumberFormat('fa-IR'),
     certificateLogoCache: new Map(), certificateLogoReadyCache: new Map(), certificateImageCache: new Map(),
+    certificateSignatureCache: new Map(), certificateSignatureReadyCache: new Map(), certificateTextureCache: new Map(), certificateTextureReadyCache: new Map(),
+    DEFAULT_CERTIFICATE_SIGNATURE_1: 'bundled-elham-signature.webp', DEFAULT_CERTIFICATE_SIGNATURE_2: 'bundled-babak-signature.webp', DEFAULT_CERTIFICATE_PAPER_TEXTURE: 'bundled-paper-texture.webp',
     Image: FakeImage, qrcode, window: { qrcode }, URL,
     location: { href: 'https://adminpanel.puttclub.ir/academy/' },
     DEFAULT_CERTIFICATE_LOGO: 'bundled-logo.webp',
@@ -110,6 +116,9 @@ test('legacy relative logo paths resolve to the bundled logo inside /academy/', 
   assert.equal(api.certificateLogoSource('https://example.com/custom-logo.png'), 'https://example.com/custom-logo.png');
   assert.equal(api.certificateLogoSource('data:image/webp;base64,AAAA'), 'data:image/webp;base64,AAAA');
   assert.equal(api.certificateModel(cert).logoUrl, 'bundled-logo.webp');
+  assert.equal(api.certificateSignatureSource('assets/puttclub_elham_signature.webp', 0), 'bundled-elham-signature.webp');
+  assert.equal(api.certificateSignatureSource('/source/assets/puttclub_babak_signature.webp', 1), 'bundled-babak-signature.webp');
+  assert.equal(api.certificateSignatureSource('', 0), '');
 });
 
 test('exam certificate uses record-backed score, ID, date and matching attempt duration', () => {
@@ -140,6 +149,8 @@ test('issued certificate HTML matches the reference structure and contains no te
   assert.match(html, /data-qr="https:\/\/puttclub\.ir\/certificate\.html\?c=/);
   assert.equal((html.match(/ra-cert-meta-box/g) || []).length, 4);
   assert.equal((html.match(/ra-signatures/g) || []).length, 1);
+  assert.match(html, /class="ra-cert-signature-image" src="signature-elham\.webp"/);
+  assert.match(html, /class="ra-cert-signature-image" src="signature-babak\.webp"/);
   assert.doesNotMatch(html, forbidden);
 });
 
@@ -186,7 +197,7 @@ test('landscape PNG renderer draws the real logo, QR, signatures and real fields
   const canvas = api.certificateCanvas(cert, cert.cert_id, 'landscape');
   assert.equal(canvas.width, 1600);
   assert.equal(canvas.height, 1120);
-  assert.equal(canvas.ctx.calls.images.length, 1, 'real logo must be drawn');
+  assert.equal(canvas.ctx.calls.images.length, 3, 'logo and both real signatures must be drawn');
   const text = canvas.ctx.calls.text.join('\n');
   assert.match(text, /Babak Moradvand/);
   assert.match(text, /The Putt Club Level 1 online Rules exam/);
@@ -195,9 +206,28 @@ test('landscape PNG renderer draws the real logo, QR, signatures and real fields
   assert.match(text, /21 OCT 2026/);
   assert.match(text, /7d2f0f84-8d65-4f2f-9a51-0f8f3f0f9a11/);
   assert.ok(canvas.ctx.calls.rects.length > 100, 'QR modules must be drawn');
-  assert.ok(canvas.ctx.calls.curves >= 4, 'both signature paths must be drawn');
+  assert.ok(canvas.ctx.calls.images.length >= 3, 'both signature images must be drawn');
   assert.ok(!canvas.ctx.calls.text.includes('P'), 'synthetic P emblem must not be drawn');
   assert.doesNotMatch(text, forbidden);
+});
+
+test('print-resolution PNG renderer scales the whole sheet without changing layout', () => {
+  const api = loadRenderer();
+  const canvas = api.certificateCanvas(cert, cert.cert_id, 'landscape', 3);
+  assert.equal(canvas.width, 4800);
+  assert.equal(canvas.height, 3360);
+  assert.equal(canvas.ctx.calls.images.length, 3);
+});
+
+test('vector SVG export embeds the paper texture and both signature images', async () => {
+  const api = loadRenderer();
+  const svg = await api.certificateSvgData(cert, cert.cert_id);
+  assert.match(svg, /<svg[^>]*viewBox="0 0 1600 1120"/);
+  assert.match(svg, /certificate-paper-texture/);
+  assert.match(svg, /signature-elham\.webp/);
+  assert.match(svg, /signature-babak\.webp/);
+  assert.match(svg, /Babak Moradvand/);
+  assert.doesNotMatch(svg, forbidden);
 });
 
 test('preview cache and PNG export use the same canvas renderer', async () => {
@@ -207,11 +237,16 @@ test('preview cache and PNG export use the same canvas renderer', async () => {
   assert.equal(first, 'data:image/png;base64,synthetic');
   assert.equal(second, first);
   assert.equal(api.certificateImageCache.size, 1);
+  const printReady = await api.certificateImageData(cert, cert.cert_id, 'landscape', 3);
+  assert.equal(printReady, first);
+  assert.equal(api.certificateImageCache.size, 2);
 });
 
 test('certificate CSS keeps one responsive reference-matched renderer', () => {
   assert.match(source, /\.ra-certificate-wrap\{[^}]*container-type:inline-size/);
   assert.match(source, /\.ra-certificate\{[^}]*aspect-ratio:10\/7/);
+  assert.match(source, /puttclub_paper_texture\.webp/);
+  assert.match(source, /\.ra-cert-signature-image/);
   assert.match(source, /\.ra-cert-meta-grid\{[^}]*grid-template-columns:repeat\(4/);
   assert.doesNotMatch(source, /\.ra-cert-verified\{/);
 });

@@ -211,6 +211,8 @@ test('landscape PNG renderer draws the supplied background, QR, signatures and r
   assert.match(text, /7d2f0f84-8d65-4f2f-9a51-0f8f3f0f9a11/);
   assert.ok(canvas.ctx.calls.rects.length > 100, 'QR modules must be drawn');
   assert.ok(canvas.ctx.calls.images.length >= 3, 'both signature images must be drawn');
+  assert.match(source, /drawCertificateSignature\(ctx,580,830,330,0,m\.signer1Signature\)/);
+  assert.match(source, /drawCertificateSignature\(ctx,1020,830,330,1,m\.signer2Signature\)/);
   assert.ok(!canvas.ctx.calls.text.includes('P'), 'synthetic P emblem must not be drawn');
   assert.doesNotMatch(text, forbidden);
 });
@@ -235,6 +237,8 @@ test('vector SVG export embeds the certificate background and both signature ima
   assert.doesNotMatch(svg, /certificate-paper-texture/);
   assert.match(svg, /signature-elham\.webp/);
   assert.match(svg, /signature-babak\.webp/);
+  assert.match(svg, /x1="415" y1="880" x2="745"/);
+  assert.match(svg, /x1="855" y1="880" x2="1185"/);
   assert.match(svg, /Babak Moradvand/);
   assert.doesNotMatch(svg, forbidden);
 });
@@ -276,6 +280,7 @@ test('certificate CSS keeps one responsive reference-matched renderer', () => {
   assert.match(source, /rgba\(255,252,244,\.14\)/);
   assert.match(source, /mix-blend-mode:multiply/);
   assert.match(source, /drop-shadow/);
+  assert.match(source, /\.ra-signatures\{position:absolute;left:23\.625cqw;top:47cqw/);
   assert.doesNotMatch(source, /puttclub_paper_texture\.webp/);
   assert.match(source, /\.ra-cert-signature-image/);
   assert.match(source, /\.ra-cert-meta-grid\{[^}]*grid-template-columns:repeat\(4/);

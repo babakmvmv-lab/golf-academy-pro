@@ -24172,7 +24172,9 @@ window.GA_RULES_SEED={"id":"puttclub-level-1-rules","title":"The Putt Club Level
   const certId=String(c.cert_id||c.id||'—');
   const holder=String(c.holder_name||profile().name||'—');
   const courseName=String(c.course_name||certCfg.courseName||course?.titleFa||course?.title||'—');
-  const title=String(manual?(c.award_title||certCfg.title||'Certificate of Completion'):(certCfg.title||c.award_title||'Certificate of Completion'));
+  const storedTitle=String(manual?(c.award_title||certCfg.title||'Certificate of Completion'):(certCfg.title||c.award_title||'Certificate of Completion'));
+  // Normalize the legacy Persian completion title at render time, without changing issued records or other custom titles.
+  const title=/^گواه[یي]\s*(?:نامه\s*)?پایان\s*(?:دوره|آموزش)\s*$/u.test(storedTitle.trim().replace(/[\u200c\u200f\u200e\ufeff]/g,' '))?'Certificate of Completion':storedTitle;
   const score=manual?(c.display_fields?.score!==false&&c.score!=null?Number(c.score):null):(c.score!=null?Number(c.score):null);
   let hours=manual?(c.display_fields?.hours!==false&&c.hours!=null?Number(c.hours):null):(c.hours!=null?Number(c.hours):null);
   if(!manual&&hours==null&&attempt?.started_at&&attempt?.finished_at){const ms=Date.parse(attempt.finished_at)-Date.parse(attempt.started_at);if(Number.isFinite(ms)&&ms>=0)hours=ms/3600000;}

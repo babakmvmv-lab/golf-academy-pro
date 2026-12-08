@@ -133,6 +133,23 @@ test('exam certificate uses record-backed score, ID, date and matching attempt d
   assert.equal(model.verifyUrl, course.certificate.verifyBaseUrl + cert.cert_id);
 });
 
+test('legacy Persian completion titles render in English without changing custom award titles', async () => {
+  const api = loadRenderer();
+  for (const legacy of ['گواهی پایان دوره', '  گواهی‌ پایان دوره  ', 'گواهینامه پایان دوره', 'گواهی پایان آموزش']) {
+    const model = api.certificateModel(cert, { certConfig: { title: legacy } });
+    assert.equal(model.title, 'Certificate of Completion');
+    assert.match(api.certificateHtml(model), /Certificate of Completion/);
+    const manualRecord = { ...cert, issue_type: 'manual', award_title: legacy };
+    const svg = await api.certificateSvgData(manualRecord, cert.cert_id);
+    assert.match(svg, /Certificate of Completion/);
+    assert.ok(!svg.includes(legacy));
+    const manual = api.certificateModel(manualRecord);
+    assert.equal(manual.title, 'Certificate of Completion');
+  }
+  assert.equal(api.certificateModel({ ...cert, issue_type: 'manual', award_title: 'Instructor Award' }).title, 'Instructor Award');
+  assert.equal(api.certificateModel(cert, { certConfig: { title: 'گواهی مربیگری' } }).title, 'گواهی مربیگری');
+});
+
 test('issued certificate HTML matches the reference structure and contains no test wording', () => {
   const api = loadRenderer();
   const html = api.certificateHtml(api.certificateModel(cert));

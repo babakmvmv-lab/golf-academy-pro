@@ -228,6 +228,9 @@ test('vector SVG export embeds the certificate background and both signature ima
   const svg = await api.certificateSvgData(cert, cert.cert_id);
   assert.match(svg, /<svg[^>]*viewBox="0 0 1600 1120"/);
   assert.match(svg, /certificate-background/);
+  assert.match(svg, /certificate-emboss/);
+  assert.match(svg, /mix-blend-mode:multiply/);
+  assert.match(svg, /fill-opacity=".14"/);
   assert.match(svg, /preserveAspectRatio="xMidYMid meet"/);
   assert.doesNotMatch(svg, /certificate-paper-texture/);
   assert.match(svg, /signature-elham\.webp/);
@@ -269,6 +272,10 @@ test('certificate CSS keeps one responsive reference-matched renderer', () => {
   assert.match(source, /\.ra-certificate\{[^}]*aspect-ratio:10\/7/);
   assert.match(source, /puttclub_certificate_background\.webp/);
   assert.match(source, /background-size:contain/);
+  assert.match(source, /paintCertificateText/);
+  assert.match(source, /rgba\(255,252,244,\.14\)/);
+  assert.match(source, /mix-blend-mode:multiply/);
+  assert.match(source, /drop-shadow/);
   assert.doesNotMatch(source, /puttclub_paper_texture\.webp/);
   assert.match(source, /\.ra-cert-signature-image/);
   assert.match(source, /\.ra-cert-meta-grid\{[^}]*grid-template-columns:repeat\(4/);

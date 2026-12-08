@@ -19,7 +19,8 @@ SIZES = {
     'avatar_f.webp':    (280, 82),
     'puttclub_favicon.webp': (128, 92),
     'puttclub_logo.webp':   (340, 84),
-    'lobby_bg_v3.webp': (1536, 82),
+    'puttclub_certificate_logo.webp': (340, 90),
+    'lobby_bg_v3.webp':    (1536, 82),
     'shop_hero.webp':   (1280, 80),
     'open_tee.webp':    (1100, 82),
     'open_swing.webp':  (1100, 82),
@@ -51,7 +52,7 @@ def img_uri(name):
     has_alpha = 'A' in im.getbands() or 'transparency' in im.info
     im = im.convert('RGBA' if has_alpha else 'RGB')
     buf = io.BytesIO()
-    lossless = name in {'puttclub_logo.webp', 'puttclub_favicon.webp'}
+    lossless = name in {'puttclub_logo.webp', 'puttclub_certificate_logo.webp', 'puttclub_favicon.webp'}
     im.save(buf, 'WEBP', quality=q, method=6, lossless=lossless)
     data = buf.getvalue()
     print(f'  {name}: {os.path.getsize(path)//1024}KB -> {len(data)//1024}KB ({im.width}x{im.height})')

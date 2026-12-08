@@ -104,7 +104,7 @@ const forbidden = /PREVIEW|NOT VALID|SIMULATED|TEST DATA|TEST CERTIFICATE/i;
 
 test('legacy relative logo paths resolve to the bundled logo inside /academy/', () => {
   const api = loadRenderer();
-  for (const value of ['assets/puttclub_logo.webp', '/source/assets/puttclub_logo.webp', 'source/assets/puttclub_logo.webp', 'https://panel.puttclub.ir/source/assets/puttclub_logo.webp']) {
+  for (const value of ['assets/puttclub_logo.webp', '/source/assets/puttclub_logo.webp', 'source/assets/puttclub_logo.webp', 'assets/puttclub_certificate_logo.webp', '/source/assets/puttclub_certificate_logo.webp', 'https://panel.puttclub.ir/source/assets/puttclub_logo.webp']) {
     assert.equal(api.certificateLogoSource(value), 'bundled-logo.webp', value);
   }
   assert.equal(api.certificateLogoSource('https://example.com/custom-logo.png'), 'https://example.com/custom-logo.png');

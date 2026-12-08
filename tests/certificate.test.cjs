@@ -59,7 +59,7 @@ function makeQr() {
 class FakeImage {
   constructor() { this.complete = true; this.naturalWidth = 1200; this.naturalHeight = 400; }
   addEventListener() {}
-  set src(value) { this._src = value; }
+  set src(value) { this._src = value; if (String(value).includes('bundled-certificate-background.webp')) { this.naturalWidth = 1491; this.naturalHeight = 1055; } }
   get src() { return this._src; }
 }
 function makeContext() {
@@ -94,8 +94,8 @@ function loadRenderer(overrides = {}) {
     esc: value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])),
     fa: new Intl.NumberFormat('fa-IR'),
     certificateLogoCache: new Map(), certificateLogoReadyCache: new Map(), certificateImageCache: new Map(),
-    certificateSignatureCache: new Map(), certificateSignatureReadyCache: new Map(), certificateTextureCache: new Map(), certificateTextureReadyCache: new Map(),
-    DEFAULT_CERTIFICATE_SIGNATURE_1: 'bundled-elham-signature.webp', DEFAULT_CERTIFICATE_SIGNATURE_2: 'bundled-babak-signature.webp', DEFAULT_CERTIFICATE_PAPER_TEXTURE: 'bundled-paper-texture.webp',
+    certificateSignatureCache: new Map(), certificateSignatureReadyCache: new Map(), certificateBackgroundCache: new Map(), certificateBackgroundReadyCache: new Map(),
+    DEFAULT_CERTIFICATE_SIGNATURE_1: 'bundled-elham-signature.webp', DEFAULT_CERTIFICATE_SIGNATURE_2: 'bundled-babak-signature.webp', DEFAULT_CERTIFICATE_BACKGROUND: 'bundled-certificate-background.webp',
     Image: FakeImage, qrcode, window: { qrcode }, URL, TextEncoder, Blob,
     location: { href: 'https://adminpanel.puttclub.ir/academy/' },
     DEFAULT_CERTIFICATE_LOGO: 'bundled-logo.webp',
@@ -151,6 +151,7 @@ test('issued certificate HTML matches the reference structure and contains no te
   assert.equal((html.match(/ra-signatures/g) || []).length, 1);
   assert.match(html, /class="ra-cert-signature-image" src="signature-elham\.webp"/);
   assert.match(html, /class="ra-cert-signature-image" src="signature-babak\.webp"/);
+  assert.doesNotMatch(html, /PUTT CLUB GOLF ACADEMY/, 'the supplied background already contains the academy brand');
   assert.doesNotMatch(html, forbidden);
 });
 
@@ -192,12 +193,15 @@ test('admin design preview uses the same renderer without test or simulated word
   assert.doesNotMatch(html, forbidden);
 });
 
-test('landscape PNG renderer draws the real logo, QR, signatures and real fields', () => {
+test('landscape PNG renderer draws the supplied background, QR, signatures and real fields', () => {
   const api = loadRenderer();
   const canvas = api.certificateCanvas(cert, cert.cert_id, 'landscape');
   assert.equal(canvas.width, 1600);
   assert.equal(canvas.height, 1120);
-  assert.equal(canvas.ctx.calls.images.length, 3, 'logo and both real signatures must be drawn');
+  assert.equal(canvas.ctx.calls.images.length, 3, 'background and both real signatures must be drawn');
+  const backgroundDraw = canvas.ctx.calls.images[0];
+  assert.equal(backgroundDraw.length, 5);
+  assert.ok(Math.abs(backgroundDraw[3] / backgroundDraw[4] - 1491 / 1055) < 0.000001, 'background aspect ratio must be preserved');
   const text = canvas.ctx.calls.text.join('\n');
   assert.match(text, /Babak Moradvand/);
   assert.match(text, /The Putt Club Level 1 online Rules exam/);
@@ -219,11 +223,13 @@ test('print-resolution PNG renderer scales the whole sheet without changing layo
   assert.equal(canvas.ctx.calls.images.length, 3);
 });
 
-test('vector SVG export embeds the paper texture and both signature images', async () => {
+test('vector SVG export embeds the certificate background and both signature images', async () => {
   const api = loadRenderer();
   const svg = await api.certificateSvgData(cert, cert.cert_id);
   assert.match(svg, /<svg[^>]*viewBox="0 0 1600 1120"/);
-  assert.match(svg, /certificate-paper-texture/);
+  assert.match(svg, /certificate-background/);
+  assert.match(svg, /preserveAspectRatio="xMidYMid meet"/);
+  assert.doesNotMatch(svg, /certificate-paper-texture/);
   assert.match(svg, /signature-elham\.webp/);
   assert.match(svg, /signature-babak\.webp/);
   assert.match(svg, /Babak Moradvand/);
@@ -261,7 +267,9 @@ test('preview cache and PNG export use the same canvas renderer', async () => {
 test('certificate CSS keeps one responsive reference-matched renderer', () => {
   assert.match(source, /\.ra-certificate-wrap\{[^}]*container-type:inline-size/);
   assert.match(source, /\.ra-certificate\{[^}]*aspect-ratio:10\/7/);
-  assert.match(source, /puttclub_paper_texture\.webp/);
+  assert.match(source, /puttclub_certificate_background\.webp/);
+  assert.match(source, /background-size:contain/);
+  assert.doesNotMatch(source, /puttclub_paper_texture\.webp/);
   assert.match(source, /\.ra-cert-signature-image/);
   assert.match(source, /\.ra-cert-meta-grid\{[^}]*grid-template-columns:repeat\(4/);
   assert.match(source, /data-download-cert-pdf=/);

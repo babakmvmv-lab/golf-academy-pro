@@ -96,7 +96,7 @@ function loadRenderer(overrides = {}) {
     certificateLogoCache: new Map(), certificateLogoReadyCache: new Map(), certificateImageCache: new Map(),
     certificateSignatureCache: new Map(), certificateSignatureReadyCache: new Map(), certificateTextureCache: new Map(), certificateTextureReadyCache: new Map(),
     DEFAULT_CERTIFICATE_SIGNATURE_1: 'bundled-elham-signature.webp', DEFAULT_CERTIFICATE_SIGNATURE_2: 'bundled-babak-signature.webp', DEFAULT_CERTIFICATE_PAPER_TEXTURE: 'bundled-paper-texture.webp',
-    Image: FakeImage, qrcode, window: { qrcode }, URL,
+    Image: FakeImage, qrcode, window: { qrcode }, URL, TextEncoder, Blob,
     location: { href: 'https://adminpanel.puttclub.ir/academy/' },
     DEFAULT_CERTIFICATE_LOGO: 'bundled-logo.webp',
     document: { createElement: () => makeCanvas() },
@@ -230,6 +230,22 @@ test('vector SVG export embeds the paper texture and both signature images', asy
   assert.doesNotMatch(svg, forbidden);
 });
 
+test('print PDF is a single image-only A4 landscape sheet', async () => {
+  const api = loadRenderer();
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  const blob = api.certificatePdfFromJpeg(jpeg, 4800, 3360);
+  assert.equal(blob.type, 'application/pdf');
+  const pdf = Buffer.from(await blob.arrayBuffer()).toString('latin1');
+  assert.match(pdf, /^%PDF-1\.4/);
+  assert.match(pdf, /\/Type \/Catalog/);
+  assert.match(pdf, /\/Count 1/);
+  assert.match(pdf, /\/MediaBox \[0 0 841\.89 595\.28\]/);
+  assert.match(pdf, /\/Subtype \/Image/);
+  assert.match(pdf, /\/Width 4800 \/Height 3360/);
+  assert.match(pdf, /\/Filter \/DCTDecode/);
+  assert.doesNotMatch(pdf, /\/Font/);
+});
+
 test('preview cache and PNG export use the same canvas renderer', async () => {
   const api = loadRenderer();
   const first = await api.certificateImageData(cert, cert.cert_id, 'landscape');
@@ -248,5 +264,8 @@ test('certificate CSS keeps one responsive reference-matched renderer', () => {
   assert.match(source, /puttclub_paper_texture\.webp/);
   assert.match(source, /\.ra-cert-signature-image/);
   assert.match(source, /\.ra-cert-meta-grid\{[^}]*grid-template-columns:repeat\(4/);
+  assert.match(source, /data-download-cert-pdf=/);
+  assert.match(source, /دانلود PDF چاپی/);
+  assert.doesNotMatch(source, /data-print/);
   assert.doesNotMatch(source, /\.ra-cert-verified\{/);
 });

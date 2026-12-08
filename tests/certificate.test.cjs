@@ -171,12 +171,18 @@ test('Level 1 rules certificates always show the fixed three-hour course duratio
   ]) {
     const model = api.certificateModel(record);
     assert.equal(model.hours, 3);
-    assert.match(api.certificateHtml(model), /3\.00 H \/ 180 MIN/);
+    assert.match(api.certificateHtml(model), /3 HOURS/);
     const svg = await api.certificateSvgData(record, record.cert_id);
-    assert.match(svg, /3\.00 H \/ 180 MIN/);
+    assert.match(svg, /3 HOURS/);
   }
   assert.equal(api.certificateModel({ ...cert, issue_type: 'manual', hours: null, display_fields: { hours: false } }).hours, null);
   assert.equal(api.certificateModel({ ...cert, issue_type: 'manual', hours: 4, display_fields: { hours: true } }).hours, 4);
+  assert.equal(api.formatCertificateHours(1), '1 HOUR');
+  assert.equal(api.formatCertificateHours(1.5), '1.5 HOURS');
+  assert.equal(api.formatCertificateHours(null), '—');
+  assert.match(source, /COURSE DURATION \(HOURS\)/);
+  assert.match(source, /Times New Roman/);
+  assert.doesNotMatch(source, /COURSE TIME \(MIN\.\)/);
 });
 
 test('issued certificate HTML matches the reference structure and contains no test wording', () => {
@@ -186,7 +192,7 @@ test('issued certificate HTML matches the reference structure and contains no te
   assert.match(html, /Certificate of Completion/);
   assert.match(html, /Babak Moradvand/);
   assert.match(html, /92%/);
-  assert.match(html, /2\.00 H \/ 120 MIN/);
+  assert.match(html, /2 HOURS/);
   assert.match(html, /21 OCT 2026/);
   assert.match(html, /7d2f0f84-8d65-4f2f-9a51-0f8f3f0f9a11/);
   assert.match(html, /Elham Talebi/);
@@ -252,7 +258,7 @@ test('landscape PNG renderer draws the supplied background, QR, signatures and r
   assert.match(text, /Babak Moradvand/);
   assert.match(text, /The Putt Club Level 1 online Rules exam/);
   assert.match(text, /92%/);
-  assert.match(text, /2\.00 H \/ 120 MIN/);
+  assert.match(text, /2 HOURS/);
   assert.match(text, /21 OCT 2026/);
   assert.match(text, /7d2f0f84-8d65-4f2f-9a51-0f8f3f0f9a11/);
   assert.ok(canvas.ctx.calls.rects.length > 100, 'QR modules must be drawn');

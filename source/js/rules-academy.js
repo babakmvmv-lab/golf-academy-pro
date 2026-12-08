@@ -274,8 +274,9 @@
  }
  async function submitAnswer(choice,root){if(!exam||exam.busy)return;exam.busy=true;root.querySelectorAll('[data-choice]').forEach(x=>x.disabled=true);try{const r=await request({action:'answer',attemptId:exam.id,choice:choice||''});const x=r.result;if(x.complete){const sectionId=exam.sectionId;resetMedia();const cert=x.certificate;exam=null;await loadMemberSnapshot();tab='overview';render(root);const msg=`آزمون پایان یافت؛ نمره ${fa.format(x.score)}٪ — ${x.passed?'قبول شدید. بخش بعدی باز شد.':'حدنصاب ۸۰٪ است. تلاش بعدی پس از مهلت تعیین‌شده ممکن خواهد بود.'}`;APP.toast(msg,x.passed?'green':'orange');if(cert)setTimeout(()=>showCertificate(cert.cert_id,cert),150);return;}exam.idx=x.currentIndex;exam.deadline=Date.parse(x.deadline);exam.seconds=Number(x.questionSeconds)||Number(exam.questions[exam.idx]?.seconds)||Number(config.questionSeconds)||15;exam.busy=false;render(root);const v=$('#ra-video',root);if(v&&mediaStream)v.srcObject=mediaStream;if(exam.deadline<=Date.now())submitAnswer('',root);}catch(e){if(!e?.status)await logClientFailure('answer',e);APP.toast(statusText(e),'red');exam.busy=false;root.querySelectorAll('[data-choice]').forEach(x=>x.disabled=false);}}
  function startExamTimer(root){clearInterval(timer);const update=()=>{if(!exam||!root.isConnected){clearInterval(timer);return;}const rem=Math.max(0,exam.deadline-Date.now()),sec=Math.ceil(rem/1000),el=root.querySelector('[data-exam-timer]'),line=root.querySelector('.ra-timer-line i');if(el)el.textContent=fa.format(sec);if(line)line.style.width=Math.max(0,Math.min(100,rem/(exam.seconds*1000)*100))+'%';if(rem<=0&&!exam.busy)submitAnswer('',root);};update();timer=setInterval(update,100);}
+ const DEFAULT_CERTIFICATE_LOGO='assets/puttclub_logo.webp';
  const certificateLogoCache=new Map(),certificateLogoReadyCache=new Map();
- const certificateLogoPreload=certificateLogoImage('assets/puttclub_logo.webp');
+ const certificateLogoPreload=certificateLogoImage(DEFAULT_CERTIFICATE_LOGO);
  function certificateModel(c={},options={}){
   const course=allCourses.find(x=>String(x.id)===String(c.course_id)),certCfg=options.certConfig||(course||config||{}).certificate||{},manual=c.issue_type==='manual';
   const attempt=c.attempt_id?attempts.find(x=>String(x.id)===String(c.attempt_id)):null;
@@ -295,9 +296,14 @@
    statement:manual?'has received this certificate in recognition of':'has successfully completed the course',
    issuedAt:c.issued_at||null,
    signer1:String(certCfg.signer1||'Elham Talebi'),signer2:String(certCfg.signer2||'Babak Moradvand'),
-   logoUrl:safeLessonImage(certCfg.logoUrl)||'assets/puttclub_logo.webp',
+   logoUrl:certificateLogoSource(certCfg.logoUrl),
    verifyUrl:certId&&certId!=='—'?verifyBase+encodeURIComponent(certId):''
   };
+ }
+ function certificateLogoSource(raw){
+  const value=String(raw||'').trim();if(!value)return DEFAULT_CERTIFICATE_LOGO;if(/^data:image\//i.test(value))return value;
+  try{const u=new URL(value,location.href);if(/(?:^|\/)(?:source\/)?assets\/puttclub_logo\.webp$/i.test(u.pathname)||/^puttclub_logo\.webp$/i.test(u.pathname))return DEFAULT_CERTIFICATE_LOGO;}catch(_){}
+  return safeLessonImage(value)||DEFAULT_CERTIFICATE_LOGO;
  }
  function formatCertificateDate(value){
   if(!value)return '—';const d=new Date(value);if(Number.isNaN(d.getTime()))return '—';
@@ -333,11 +339,11 @@
   return certificateHtml(certificateModel(sample,{certConfig:c}),{preview:!issued});
  }
  function certificateLogoImage(url){
-  const key=String(url||'assets/puttclub_logo.webp');if(certificateLogoCache.has(key))return certificateLogoCache.get(key);
+  const key=String(url||DEFAULT_CERTIFICATE_LOGO);if(certificateLogoCache.has(key))return certificateLogoCache.get(key);
   const img=new Image();if(/^https?:/i.test(key))img.crossOrigin='anonymous';img.src=key;certificateLogoCache.set(key,img);return img;
  }
  function certificateLogoReady(url){
-  const key=String(url||'assets/puttclub_logo.webp');if(certificateLogoReadyCache.has(key))return certificateLogoReadyCache.get(key);
+  const key=String(url||DEFAULT_CERTIFICATE_LOGO);if(certificateLogoReadyCache.has(key))return certificateLogoReadyCache.get(key);
   const img=certificateLogoImage(key);
   const promise=new Promise((resolve,reject)=>{if(img.complete){if(img.naturalWidth)resolve(img);else reject(new Error('لوگوی گواهی قابل بارگذاری نیست.'));return;}img.addEventListener('load',()=>resolve(img),{once:true});img.addEventListener('error',()=>reject(new Error('لوگوی گواهی قابل بارگذاری نیست.')),{once:true});});
   certificateLogoReadyCache.set(key,promise);return promise;

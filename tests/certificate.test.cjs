@@ -90,7 +90,9 @@ function loadRenderer(overrides = {}) {
     esc: value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])),
     fa: new Intl.NumberFormat('fa-IR'),
     certificateLogoCache: new Map(), certificateLogoReadyCache: new Map(), certificateImageCache: new Map(),
-    Image: FakeImage, qrcode, window: { qrcode },
+    Image: FakeImage, qrcode, window: { qrcode }, URL,
+    location: { href: 'https://adminpanel.puttclub.ir/academy/' },
+    DEFAULT_CERTIFICATE_LOGO: 'bundled-logo.webp',
     document: { createElement: () => makeCanvas() },
     ...overrides
   };
@@ -99,6 +101,16 @@ function loadRenderer(overrides = {}) {
   return context;
 }
 const forbidden = /PREVIEW|NOT VALID|SIMULATED|TEST DATA|TEST CERTIFICATE/i;
+
+test('legacy relative logo paths resolve to the bundled logo inside /academy/', () => {
+  const api = loadRenderer();
+  for (const value of ['assets/puttclub_logo.webp', '/source/assets/puttclub_logo.webp', 'source/assets/puttclub_logo.webp', 'https://panel.puttclub.ir/source/assets/puttclub_logo.webp']) {
+    assert.equal(api.certificateLogoSource(value), 'bundled-logo.webp', value);
+  }
+  assert.equal(api.certificateLogoSource('https://example.com/custom-logo.png'), 'https://example.com/custom-logo.png');
+  assert.equal(api.certificateLogoSource('data:image/webp;base64,AAAA'), 'data:image/webp;base64,AAAA');
+  assert.equal(api.certificateModel(cert).logoUrl, 'bundled-logo.webp');
+});
 
 test('exam certificate uses record-backed score, ID, date and matching attempt duration', () => {
   const api = loadRenderer();

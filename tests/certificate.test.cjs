@@ -108,6 +108,16 @@ function loadRenderer(overrides = {}) {
 }
 const forbidden = /PREVIEW|NOT VALID|SIMULATED|TEST DATA|TEST CERTIFICATE/i;
 
+test('manual certificate form permits a non-member with name and course only', () => {
+  assert.match(source, /id="ra-manual-link-account" type="checkbox"/);
+  assert.match(source, /id="ra-manual-username"[^>]*disabled/);
+  assert.match(source, /manualLinkToggle\?\.checked\?manualUsername\.value\.trim\(\):''/);
+  assert.match(source, /reason=\$\('#ra-manual-reason',root\)\.value\.trim\(\)\|\|'صدور دستی توسط مدیر'/);
+  assert.match(source, /id="ra-manual-score-enabled" type="checkbox">/);
+  assert.match(source, /id="ra-manual-score"[^>]*disabled/);
+  assert.match(source, /id="ra-manual-hours-enabled" type="checkbox">/);
+});
+
 test('legacy relative logo paths resolve to the bundled logo inside /academy/', () => {
   const api = loadRenderer();
   for (const value of ['assets/puttclub_logo.webp', '/source/assets/puttclub_logo.webp', 'source/assets/puttclub_logo.webp', 'assets/puttclub_certificate_logo.webp', '/source/assets/puttclub_certificate_logo.webp', 'https://panel.puttclub.ir/source/assets/puttclub_logo.webp']) {

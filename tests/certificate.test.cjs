@@ -225,21 +225,30 @@ test('print-resolution PNG renderer scales the whole sheet without changing layo
   assert.equal(canvas.ctx.calls.images.length, 4);
 });
 
-test('vector SVG export embeds the certificate background and both signature images', async () => {
+test('vector SVG export embeds the paper relief through the printed ink and both signatures', async () => {
   const api = loadRenderer();
   const svg = await api.certificateSvgData(cert, cert.cert_id);
   assert.match(svg, /<svg[^>]*viewBox="0 0 1600 1120"/);
   assert.match(svg, /certificate-background/);
-  assert.match(svg, /certificate-emboss/);
-  assert.match(svg, /mix-blend-mode:multiply/);
+  assert.match(svg, /filter id="certificate-paper-ink"/);
+  assert.match(svg, /<g filter="url\(#certificate-paper-ink\)">/);
+  assert.match(svg, /feBlend in="ink" in2="paperInk" mode="multiply"/);
+  assert.match(svg, /feFuncA type="linear" slope="\.32"/);
+  assert.match(svg, /feComposite in="paperPrinted" in2="SourceAlpha" operator="in"/);
   assert.match(svg, /fill-opacity=".14"/);
   assert.match(svg, /preserveAspectRatio="xMidYMid meet"/);
-  assert.doesNotMatch(svg, /certificate-paper-texture/);
+  assert.doesNotMatch(svg, /certificate-emboss/);
+  assert.match(source, /function certificateReliefTexture/);
+  assert.match(source, /function certificateCompositeInk/);
+  assert.match(source, /destination-in/);
+  assert.match(source, /hard-light/);
+  assert.match(source, /ctx\.globalAlpha=\.32;ctx\.drawImage\(layer\.paper/);
   assert.match(svg, /signature-elham\.webp/);
   assert.match(svg, /signature-babak\.webp/);
   assert.match(svg, /x1="415" y1="880" x2="745"/);
   assert.match(svg, /x1="855" y1="880" x2="1185"/);
   assert.match(svg, /Babak Moradvand/);
+  assert.ok(svg.indexOf('</g><rect x="432"') > svg.indexOf('SCAN TO VERIFY'), 'QR and gold rule stay outside the textured ink group');
   assert.doesNotMatch(svg, forbidden);
 });
 

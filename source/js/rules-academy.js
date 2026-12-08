@@ -231,7 +231,7 @@
   root.querySelectorAll('[data-revoke-cert]').forEach(b=>b.onclick=async()=>{if(!confirm('این گواهی باطل شود؟'))return;try{await request({action:'certificate_revoke',certId:b.dataset.revokeCert});const c=certificates.find(x=>x.cert_id===b.dataset.revokeCert);if(c)c.revoked_at=new Date().toISOString();render(root);}catch(e){APP.toast(statusText(e),'red');}});
   root.querySelectorAll('[data-view-cert]').forEach(b=>b.onclick=()=>showCertificate(b.dataset.viewCert,certificates.find(c=>c.cert_id===b.dataset.viewCert)));
   root.querySelectorAll('[data-certificate]').forEach(b=>b.onclick=()=>showCertificate(b.dataset.certificate));
-  hydrateCertificatePreviews(root);
+  hydrateCertificatePreviews(root);hydrateCertificateDesignPreviews(root);
  }
  async function switchCourse(id,root){selectedCourseId=String(id||'');try{localStorage.setItem('ga_rules_selected_course',selectedCourseId);}catch(_){}config=allCourses.find(c=>c.id===selectedCourseId)||null;try{const r=await request({action:'get',courseId:selectedCourseId});progress=r.progress||{};retryOverrides=r.retryOverrides||[];if(!admin){certificates=r.certificates||[];attempts=r.attempts||[];}}catch(e){APP.toast(statusText(e),'orange');}if(root?.isConnected)render(root);}
  async function transcodeLessonImage(file){
@@ -364,13 +364,22 @@
   const score=formatCertificateScore(m.score),hours=formatCertificateHours(m.hours),qr=certificateQrMarkup(m.verifyUrl,!!options.preview);
   return `<div class="ra-certificate-wrap"><article class="ra-certificate"><div class="ra-cert-inner"><div class="ra-cert-brand"><img src="${esc(m.logoUrl)}" alt="Putt Club"><span>PUTT CLUB GOLF ACADEMY</span></div><h1 class="ra-cert-title">${esc(m.title)}</h1><p class="ra-cert-statement">THIS IS TO CERTIFY THAT</p><h2 class="ra-cert-holder" dir="auto">${esc(m.holder)}</h2><p class="ra-cert-completion">${esc(m.statement)}</p><h3 class="ra-cert-course-name" dir="auto">${esc(m.courseName)}</h3><div class="ra-cert-rule"></div><div class="ra-cert-meta-grid"><div class="ra-cert-meta-box"><small>${esc(m.scoreLabel)}</small><b>${esc(score)}</b></div><div class="ra-cert-meta-box"><small>COURSE TIME (MIN.)</small><b>${esc(hours)}</b></div><div class="ra-cert-meta-box"><small>ISSUE DATE</small><b>${esc(formatCertificateDate(m.issuedAt))}</b></div><div class="ra-cert-meta-box"><small>CERTIFICATE ID</small><b dir="ltr">${esc(m.certId)}</b></div></div><div class="ra-cert-bottom"><div class="ra-signatures"><div>${certificateSignatureMarkup(m,0)}<i></i><b>${esc(m.signer1)}</b><small>ACADEMY DIRECTOR</small></div><div>${certificateSignatureMarkup(m,1)}<i></i><b>${esc(m.signer2)}</b><small>PROGRAM DIRECTOR</small></div></div><div class="ra-cert-qr">${qr}<small>SCAN TO VERIFY</small></div></div></div></article></div>`;
  }
- function certificateDesignPreview(){
+ function certificateDesignSample(){
   const c=config.certificate=config.certificate||{};
   const issued=certificates.find(x=>String(x.course_id)===String(config.id)&&!x.revoked_at);
   const sample=issued||{course_id:config.id,holder_name:'—',course_name:c.courseName||config.titleFa||config.title||'—',score:null,hours:null,issued_at:null,cert_id:'—'};
-  return certificateHtml(certificateModel(sample,{certConfig:c}),{preview:!issued});
+  return {sample,preview:!issued};
  }
- function refreshCertificateDesignPreview(root){const preview=root?.querySelector('.ra-design-preview');if(preview)preview.innerHTML=certificateDesignPreview();}
+ function certificateDesignPreview(){
+  const {sample,preview}=certificateDesignSample();
+  return certificateHtml(certificateModel(sample,{certConfig:config.certificate}),{preview});
+ }
+ async function hydrateCertificateDesignPreviews(root){
+  const preview=root?.querySelector('.ra-design-preview');if(!preview||preview.dataset.hydrating)return;
+  const {sample}=certificateDesignSample(),request=String((preview._reliefRequest||0)+1);preview._reliefRequest=Number(request);preview.dataset.hydrating='1';
+  try{const svg=await certificateSvgData(sample,sample.cert_id||'—');if(preview.isConnected&&preview._reliefRequest===Number(request))preview.innerHTML=`<div class="ra-certificate-svg">${svg}</div>`;}catch(_){}
+ }
+ function refreshCertificateDesignPreview(root){const preview=root?.querySelector('.ra-design-preview');if(preview){preview.innerHTML=certificateDesignPreview();delete preview.dataset.hydrating;hydrateCertificateDesignPreviews(root);}}
  function certificateLogoImage(url){
   const key=String(url||DEFAULT_CERTIFICATE_LOGO);if(certificateLogoCache.has(key))return certificateLogoCache.get(key);
   const img=new Image();if(/^https?:/i.test(key))img.crossOrigin='anonymous';img.src=key;certificateLogoCache.set(key,img);return img;
@@ -402,7 +411,7 @@
  function certificateAssetsReady(m){return Promise.all([certificateLogoReady(m.logoUrl),certificateSignatureReady(m.signer1Signature).catch(()=>null),certificateSignatureReady(m.signer2Signature).catch(()=>null),certificateBackgroundReady(m.backgroundUrl).catch(()=>null)]);}
  function drawCertificateLogo(ctx,url,cx,cy,size){
   const img=certificateLogoImage(url);if(!img.complete||!img.naturalWidth)throw new Error('لوگوی گواهی هنوز آماده نیست.');
-  ctx.save();ctx.beginPath();ctx.arc(cx,cy,size/2,0,Math.PI*2);ctx.clip();const scale=Math.max(size/img.naturalWidth,size/img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale;ctx.globalCompositeOperation='multiply';ctx.globalAlpha=.96;ctx.shadowColor='rgba(20,40,28,.22)';ctx.shadowBlur=0;ctx.shadowOffsetX=1;ctx.shadowOffsetY=1;ctx.drawImage(img,cx-w/2,cy-h/2,w,h);ctx.restore();
+  ctx.save();ctx.beginPath();ctx.arc(cx,cy,size/2,0,Math.PI*2);ctx.clip();const scale=Math.max(size/img.naturalWidth,size/img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale;certificateDrawReliefImage(ctx,img,cx-w/2,cy-h/2,w,h);ctx.restore();
  }
  function drawCertificateQr(ctx,url,x,y,size){
   if(!url||!window.qrcode)throw new Error('QR گواهی قابل ساخت نیست.');try{const qr=qrcode(0,'M');qr.addData(url);qr.make();const n=qr.getModuleCount(),quiet=4,cell=size/(n+quiet*2),offset=quiet*cell;ctx.save();ctx.fillStyle='#ffffff';ctx.fillRect(x,y,size,size);ctx.strokeStyle='rgba(200,165,90,.55)';ctx.lineWidth=1;ctx.strokeRect(x-2,y-2,size+4,size+4);ctx.fillStyle='#182d22';for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(qr.isDark(r,c))ctx.fillRect(x+offset+c*cell,y+offset+r*cell,Math.ceil(cell),Math.ceil(cell));ctx.restore();}catch(_){throw new Error('QR گواهی قابل ساخت نیست.');}
@@ -410,14 +419,63 @@
  function drawCertificateSignature(ctx,cx,cy,width,index=0,url=''){
   const img=url?certificateSignatureImage(url):null;if(!img||!img.complete||!img.naturalWidth)return;
   const maxHeight=82,scale=Math.min(width/img.naturalWidth,maxHeight/img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale;
-  ctx.save();ctx.globalCompositeOperation='multiply';ctx.globalAlpha=.95;ctx.shadowColor='rgba(20,40,28,.24)';ctx.shadowBlur=0;ctx.shadowOffsetX=1;ctx.shadowOffsetY=1;ctx.drawImage(img,cx-w/2,cy-h/2,w,h);ctx.restore();
+  certificateDrawReliefImage(ctx,img,cx-w/2,cy-h/2,w,h);
  }
  function roundedRectPath(ctx,x,y,w,h,r){const rr=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+rr,y);ctx.arcTo(x+w,y,x+w,y+h,rr);ctx.arcTo(x+w,y+h,x,y+h,rr);ctx.arcTo(x,y+h,x,y,rr);ctx.arcTo(x,y,x+w,y,rr);ctx.closePath();}
- function paintCertificateText(ctx,text,x,y,max,color,font,weight=600,direction='ltr'){
+ function certificateBoxBlur(src,width,height,radius){
+  const temp=new Uint8ClampedArray(width*height),out=new Uint8ClampedArray(width*height),diameter=radius*2+1;
+  for(let y=0;y<height;y++){for(let x=0;x<width;x++){let sum=0;for(let k=-radius;k<=radius;k++)sum+=src[y*width+Math.max(0,Math.min(width-1,x+k))];temp[y*width+x]=sum/diameter;}}
+  for(let y=0;y<height;y++){for(let x=0;x<width;x++){let sum=0;for(let k=-radius;k<=radius;k++)sum+=temp[Math.max(0,Math.min(height-1,y+k))*width+x];out[y*width+x]=sum/diameter;}}
+  return out;
+ }
+ function certificateReliefTexture(){
+  if(certificateReliefTexture.cache)return certificateReliefTexture.cache;
+  try{
+   const background=certificateBackgroundImage(DEFAULT_CERTIFICATE_BACKGROUND);if(!background?.complete||!background.naturalWidth)return null;
+   const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=1120;const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx?.getImageData)return null;
+   const scale=Math.min(1600/background.naturalWidth,1120/background.naturalHeight),w=background.naturalWidth*scale,h=background.naturalHeight*scale;ctx.drawImage(background,(1600-w)/2,(1120-h)/2,w,h);
+   const image=ctx.getImageData(0,0,1600,1120),data=image.data,lum=new Uint8ClampedArray(1600*1120);
+   for(let i=0,p=0;i<lum.length;i++,p+=4)lum[i]=.2126*data[p]+.7152*data[p+1]+.0722*data[p+2];
+   const blur=certificateBoxBlur(lum,1600,1120,2);
+   for(let i=0,p=0;i<lum.length;i++,p+=4){const detail=lum[i]-blur[i],value=Math.max(35,Math.min(225,128+detail*4.2));data[p]=data[p+1]=data[p+2]=value;data[p+3]=255;}
+   ctx.putImageData(image,0,0);certificateReliefTexture.cache=canvas;return canvas;
+  }catch(_){return null;}
+ }
+ function certificatePaperTexture(){
+  if(certificatePaperTexture.cache)return certificatePaperTexture.cache;
+  try{const background=certificateBackgroundImage(DEFAULT_CERTIFICATE_BACKGROUND);if(!background?.complete||!background.naturalWidth)return null;const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=1120;const ctx=canvas.getContext('2d');const scale=Math.min(1600/background.naturalWidth,1120/background.naturalHeight),w=background.naturalWidth*scale,h=background.naturalHeight*scale;ctx.drawImage(background,(1600-w)/2,(1120-h)/2,w,h);certificatePaperTexture.cache=canvas;return canvas;}catch(_){return null;}
+ }
+ function certificatePaperOverlayDataUri(){
+  try{const paper=certificatePaperTexture();if(!paper)return '';const canvas=document.createElement('canvas');canvas.width=800;canvas.height=560;const ctx=canvas.getContext('2d');if(!ctx)return '';ctx.drawImage(paper,0,0,800,560);return canvas.toDataURL('image/webp',.86);}catch(_){return '';}
+ }
+ function certificateReliefLayer(){
+  if(!certificateReliefLayer.ink){const ink=document.createElement('canvas'),mask=document.createElement('canvas'),paper=document.createElement('canvas');ink.width=mask.width=paper.width=1600;ink.height=mask.height=paper.height=1120;certificateReliefLayer.ink=ink;certificateReliefLayer.mask=mask;certificateReliefLayer.paper=paper;}
+  return {ink:certificateReliefLayer.ink,mask:certificateReliefLayer.mask,paper:certificateReliefLayer.paper};
+ }
+ function certificateTextPasses(ctx,text,x,y,max,color,font,weight=600,direction='ltr',multiplyMain=true){
   ctx.save();ctx.direction=direction;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=font;
   ctx.fillStyle='rgba(255,255,255,.5)';ctx.fillText(String(text),x+.7,y-.7,max);
   ctx.fillStyle='rgba(20,40,28,.14)';ctx.fillText(String(text),x-.7,y+.7,max);
-  ctx.globalCompositeOperation='multiply';ctx.globalAlpha=.95;ctx.fillStyle=color;ctx.fillText(String(text),x,y,max);ctx.restore();
+  if(multiplyMain){ctx.globalCompositeOperation='multiply';ctx.globalAlpha=.95;}ctx.fillStyle=color;ctx.fillText(String(text),x,y,max);ctx.restore();
+ }
+ function certificateMaskRelief(layer,texture){
+  const maskCtx=layer.mask.getContext('2d'),inkCtx=layer.ink.getContext('2d');maskCtx.clearRect(0,0,1600,1120);maskCtx.globalCompositeOperation='source-over';maskCtx.globalAlpha=1;maskCtx.drawImage(texture,0,0);maskCtx.globalCompositeOperation='destination-in';maskCtx.drawImage(layer.ink,0,0);maskCtx.globalCompositeOperation='source-over';
+  const paper=certificatePaperTexture(),paperCtx=layer.paper.getContext('2d');paperCtx.clearRect(0,0,1600,1120);paperCtx.globalCompositeOperation='source-over';paperCtx.globalAlpha=1;if(paper){paperCtx.drawImage(paper,0,0);paperCtx.globalCompositeOperation='destination-in';paperCtx.drawImage(layer.ink,0,0);paperCtx.globalCompositeOperation='source-over';}
+ }
+ function certificateCompositeInk(ctx,layer){
+  ctx.save();ctx.globalCompositeOperation='multiply';ctx.globalAlpha=.98;ctx.drawImage(layer.ink,0,0);ctx.globalCompositeOperation='hard-light';ctx.globalAlpha=.9;ctx.drawImage(layer.mask,0,0);ctx.globalCompositeOperation='source-over';ctx.globalAlpha=.32;ctx.drawImage(layer.paper,0,0);ctx.restore();
+ }
+ function certificateDrawReliefImage(ctx,img,x,y,width,height){
+  const layer=certificateReliefLayer(),texture=certificateReliefTexture();
+  if(!layer||!texture){ctx.save();ctx.globalCompositeOperation='multiply';ctx.globalAlpha=.95;ctx.shadowColor='rgba(20,40,28,.24)';ctx.shadowBlur=0;ctx.shadowOffsetX=1;ctx.shadowOffsetY=1;ctx.drawImage(img,x,y,width,height);ctx.restore();return;}
+  const inkCtx=layer.ink.getContext('2d');inkCtx.clearRect(0,0,1600,1120);inkCtx.globalCompositeOperation='source-over';inkCtx.globalAlpha=1;inkCtx.shadowColor='transparent';inkCtx.drawImage(img,x,y,width,height);certificateMaskRelief(layer,texture);
+  certificateCompositeInk(ctx,layer);
+ }
+ function paintCertificateText(ctx,text,x,y,max,color,font,weight=600,direction='ltr'){
+  const layer=certificateReliefLayer(),texture=certificateReliefTexture();
+  if(!layer||!texture){certificateTextPasses(ctx,text,x,y,max,color,font,weight,direction,true);return;}
+  const inkCtx=layer.ink.getContext('2d');inkCtx.clearRect(0,0,1600,1120);inkCtx.globalCompositeOperation='source-over';inkCtx.globalAlpha=1;certificateTextPasses(inkCtx,text,x,y,max,color,font,weight,direction,false);certificateMaskRelief(layer,texture);
+  certificateCompositeInk(ctx,layer);
  }
  function drawCertificatePaper(ctx,width,height,backgroundUrl){
   ctx.fillStyle='#f8f6ed';ctx.fillRect(0,0,width,height);
@@ -457,9 +515,9 @@
  function certificateSvgEscape(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[ch]));}
  function certificateSvgText(text,x,y,size,color='#182d22',max=1400,weight=600,font='Georgia,serif',direction='ltr'){
   const measure=document.createElement('canvas').getContext('2d');let px=size;if(measure){measure.direction=direction;measure.font=`${weight} ${px}px ${font}`;while(measure.measureText(String(text)).width>max&&px>14){px-=1;measure.font=`${weight} ${px}px ${font}`;}}
-  return `<text x="${x}" y="${y}" fill="${color}" fill-opacity=".95" filter="url(#certificate-emboss)" style="mix-blend-mode:multiply" font-family="${certificateSvgEscape(font)}" font-size="${px}" font-weight="${weight}" text-anchor="middle" dominant-baseline="middle" direction="${direction}" xml:space="preserve">${certificateSvgEscape(text)}</text>`;
+  return `<text x="${x}" y="${y}" fill="${color}" fill-opacity="1" font-family="${certificateSvgEscape(font)}" font-size="${px}" font-weight="${weight}" text-anchor="middle" dominant-baseline="middle" direction="${direction}" xml:space="preserve">${certificateSvgEscape(text)}</text>`;
  }
- function certificateSvgImage(url,x,y,width,height,relief=false){return url?`<image href="${certificateSvgEscape(url)}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet"${relief?' filter="url(#certificate-emboss)" style="mix-blend-mode:multiply" opacity=".95"':''}/>`:'';}
+ function certificateSvgImage(url,x,y,width,height,relief=false){return url?`<image href="${certificateSvgEscape(url)}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet"/>`:'';}
  function certificateSvgFittedImage(url,img,cx,cy,maxWidth,maxHeight){if(!url||!img?.naturalWidth||!img?.naturalHeight)return '';const scale=Math.min(maxWidth/img.naturalWidth,maxHeight/img.naturalHeight),width=img.naturalWidth*scale,height=img.naturalHeight*scale;return certificateSvgImage(url,cx-width/2,cy-height/2,width,height,true);}
  function certificateQrSvg(url,x,y,size){
   if(!url||!window.qrcode)return '';try{const qr=qrcode(0,'M');qr.addData(url);qr.make();const n=qr.getModuleCount(),quiet=4,cell=size/(n+quiet*2),offset=quiet*cell;let cells='';for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(qr.isDark(r,c))cells+=`<rect x="${x+offset+c*cell}" y="${y+offset+r*cell}" width="${Math.ceil(cell)}" height="${Math.ceil(cell)}"/>`;return `<rect x="${x-2}" y="${y-2}" width="${size+4}" height="${size+4}" rx="2" fill="none" stroke="#c8a85a" stroke-opacity=".55"/><rect x="${x}" y="${y}" width="${size}" height="${size}" fill="#fff"/><g fill="#182d22">${cells}</g>`;}catch(_){return '';}
@@ -473,8 +531,10 @@
   const [logoUrl,sig1Url,sig2Url,backgroundUrl]=await Promise.all([certificateAssetDataUri(m.logoUrl),certificateAssetDataUri(m.signer1Signature),certificateAssetDataUri(m.signer2Signature),certificateAssetDataUri(m.backgroundUrl)]);
   const logoImg=certificateLogoImage(m.logoUrl),sig1Img=certificateSignatureImage(m.signer1Signature),sig2Img=certificateSignatureImage(m.signer2Signature);
   const values=[formatCertificateScore(m.score),formatCertificateHours(m.hours),formatCertificateDate(m.issuedAt),m.certId],labels=[m.scoreLabel,'COURSE TIME (MIN.)','ISSUE DATE','CERTIFICATE ID'];
-  let boxes='';const boxW=290,boxH=108,gap=20,startX=190,boxY=660;for(let i=0;i<4;i++){const x=startX+i*(boxW+gap),font=i===3?'Tahoma,Arial,sans-serif':'Georgia,serif',size=i===3?18:23;boxes+=`<rect x="${x}" y="${boxY}" width="${boxW}" height="${boxH}" rx="9" fill="#fbf8ef" fill-opacity=".14" stroke="#d8cba6" stroke-opacity=".9" stroke-width="1.5"/>${certificateSvgText(labels[i],x+boxW/2,boxY+30,16,'#7c704c',boxW-24,500)}${certificateSvgText(values[i],x+boxW/2,boxY+70,size,'#0b4b32',boxW-28,700,font)}`;}
-  const svg=`<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1120" width="1600" height="1120" role="img" aria-label="گواهی ${certificateSvgEscape(m.holder)}" shape-rendering="geometricPrecision" text-rendering="geometricPrecision"><defs><filter id="certificate-emboss" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB"><feDropShadow in="SourceAlpha" dx="-0.7" dy="-0.7" stdDeviation="0" flood-color="#ffffff" flood-opacity=".55" result="highlight"/><feDropShadow in="SourceAlpha" dx="0.7" dy="0.7" stdDeviation="0" flood-color="#14281c" flood-opacity=".16" result="shadow"/><feMerge><feMergeNode in="shadow"/><feMergeNode in="highlight"/><feMergeNode in="SourceGraphic"/></feMerge></filter><radialGradient id="certificate-paper-vignette" cx="50%" cy="50%" r="72%"><stop offset="0" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#78643c" stop-opacity=".07"/></radialGradient><clipPath id="certificate-logo-clip"><circle cx="800" cy="118" r="56"/></clipPath></defs><rect width="1600" height="1120" fill="#f8f6ed"/><image id="certificate-background" href="${certificateSvgEscape(backgroundUrl)}" x="0" y="0" width="1600" height="1120" preserveAspectRatio="xMidYMid meet"/><rect width="1600" height="1120" fill="url(#certificate-paper-vignette)"/><rect x="22" y="22" width="1556" height="1076" fill="none" stroke="#0b4b32" stroke-width="18"/><rect x="48" y="48" width="1504" height="1024" fill="none" stroke="#c8a85a" stroke-width="3"/><g clip-path="url(#certificate-logo-clip)">${certificateSvgImage(logoUrl,744,62,112,112,true)}</g>${certificateSvgText('PUTT CLUB GOLF ACADEMY',800,198,26,'#0b4b32',1200,700)}${certificateSvgText(m.title,800,278,58,'#0b4b32',1380,700)}${certificateSvgText('THIS IS TO CERTIFY THAT',800,352,22,'#6f7c6f',1100,500)}${certificateSvgText(m.holder,800,435,64,'#182d22',1360,700,'Tahoma,Arial,sans-serif','rtl')}${certificateSvgText(m.statement,800,510,24,'#495b4e',1200,500)}${certificateSvgText(m.courseName,800,570,40,'#0b4b32',1360,700)}<rect x="432" y="619" width="736" height="1" fill="#ffffff" fill-opacity=".45"/><rect x="432" y="620" width="736" height="3" fill="#c8a85a" fill-opacity=".9"/>${boxes}${certificateSvgFittedImage(sig1Url,sig1Img,580,830,330,82)}${certificateSvgFittedImage(sig2Url,sig2Img,1020,830,330,82)}<g stroke="#a99d7d" stroke-width="1.5"><line x1="415" y1="880" x2="745" y2="880"/><line x1="855" y1="880" x2="1185" y2="880"/></g>${certificateSvgText(m.signer1,580,908,17,'#0b4b32',330,600)}${certificateSvgText('ACADEMY DIRECTOR',580,934,13,'#827b65',330,500)}${certificateSvgText(m.signer2,1020,908,17,'#0b4b32',330,600)}${certificateSvgText('PROGRAM DIRECTOR',1020,934,13,'#827b65',330,500)}${certificateQrSvg(m.verifyUrl,1325,780,140)}${certificateSvgText('SCAN TO VERIFY',1395,940,13,'#56685b',190,500)}</svg>`;
+  let boxes='',boxFrames='';const boxW=290,boxH=108,gap=20,startX=190,boxY=660;for(let i=0;i<4;i++){const x=startX+i*(boxW+gap),font=i===3?'Tahoma,Arial,sans-serif':'Georgia,serif',size=i===3?18:23;boxFrames+=`<rect x="${x}" y="${boxY}" width="${boxW}" height="${boxH}" rx="9" fill="#fbf8ef" fill-opacity=".14" stroke="#d8cba6" stroke-opacity=".9" stroke-width="1.5"/>`;boxes+=`${certificateSvgText(labels[i],x+boxW/2,boxY+30,16,'#7c704c',boxW-24,500)}${certificateSvgText(values[i],x+boxW/2,boxY+70,size,'#0b4b32',boxW-28,700,font)}`;}
+  const reliefTexture=certificateReliefTexture(),reliefUrl=reliefTexture?.toDataURL('image/webp',.94)||'',paperOverlayUrl=certificatePaperOverlayDataUri()||backgroundUrl;
+  const inkFilter=`<filter id="certificate-paper-ink" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="0" y="0" width="1600" height="1120" color-interpolation-filters="sRGB"><feDropShadow in="SourceAlpha" dx="-0.7" dy="-0.7" stdDeviation="0" flood-color="#ffffff" flood-opacity=".55" result="highlight"/><feDropShadow in="SourceAlpha" dx="0.7" dy="0.7" stdDeviation="0" flood-color="#14281c" flood-opacity=".16" result="shadow"/><feMerge result="ink"><feMergeNode in="shadow"/><feMergeNode in="highlight"/><feMergeNode in="SourceGraphic"/></feMerge><feImage href="${certificateSvgEscape(paperOverlayUrl)}" x="0" y="0" width="1600" height="1120" preserveAspectRatio="xMidYMid meet" result="paper"/><feComposite in="paper" in2="SourceAlpha" operator="in" result="paperInk"/><feBlend in="ink" in2="paperInk" mode="multiply" result="printed"/><feComponentTransfer in="paperInk" result="paperFaint"><feFuncA type="linear" slope=".32"/></feComponentTransfer><feBlend in="printed" in2="paperFaint" mode="normal" result="paperPrinted"/>${reliefUrl?`<feImage href="${certificateSvgEscape(reliefUrl)}" x="0" y="0" width="1600" height="1120" preserveAspectRatio="none" result="relief"/><feComposite in="relief" in2="SourceAlpha" operator="in" result="reliefInk"/><feComponentTransfer in="reliefInk" result="reliefFaint"><feFuncA type="linear" slope=".9"/></feComponentTransfer><feBlend in="paperPrinted" in2="reliefFaint" mode="hard-light" result="reliefPrinted"/>`:''}<feComposite in="${reliefUrl?'reliefPrinted':'paperPrinted'}" in2="SourceAlpha" operator="in"/></filter>`;
+  const svg=`<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1120" width="1600" height="1120" role="img" aria-label="گواهی ${certificateSvgEscape(m.holder)}" shape-rendering="geometricPrecision" text-rendering="geometricPrecision"><defs>${inkFilter}<radialGradient id="certificate-paper-vignette" cx="50%" cy="50%" r="72%"><stop offset="0" stop-color="#ffffff" stop-opacity="0"/><stop offset="1" stop-color="#78643c" stop-opacity=".07"/></radialGradient><clipPath id="certificate-logo-clip"><circle cx="800" cy="118" r="56"/></clipPath></defs><rect width="1600" height="1120" fill="#f8f6ed"/><image id="certificate-background" href="${certificateSvgEscape(backgroundUrl)}" x="0" y="0" width="1600" height="1120" preserveAspectRatio="xMidYMid meet"/><rect width="1600" height="1120" fill="url(#certificate-paper-vignette)"/><rect x="22" y="22" width="1556" height="1076" fill="none" stroke="#0b4b32" stroke-width="18"/><rect x="48" y="48" width="1504" height="1024" fill="none" stroke="#c8a85a" stroke-width="3"/><g filter="url(#certificate-paper-ink)"><g clip-path="url(#certificate-logo-clip)">${certificateSvgImage(logoUrl,744,62,112,112,true)}</g>${certificateSvgText('PUTT CLUB GOLF ACADEMY',800,198,26,'#0b4b32',1200,700)}${certificateSvgText(m.title,800,278,58,'#0b4b32',1380,700)}${certificateSvgText('THIS IS TO CERTIFY THAT',800,352,22,'#6f7c6f',1100,500)}${certificateSvgText(m.holder,800,435,64,'#182d22',1360,700,'Tahoma,Arial,sans-serif','rtl')}${certificateSvgText(m.statement,800,510,24,'#495b4e',1200,500)}${certificateSvgText(m.courseName,800,570,40,'#0b4b32',1360,700)}${boxes}${certificateSvgFittedImage(sig1Url,sig1Img,580,830,330,82)}${certificateSvgFittedImage(sig2Url,sig2Img,1020,830,330,82)}<g stroke="#a99d7d" stroke-width="1.5"><line x1="415" y1="880" x2="745" y2="880"/><line x1="855" y1="880" x2="1185" y2="880"/></g>${certificateSvgText(m.signer1,580,908,17,'#0b4b32',330,600)}${certificateSvgText('ACADEMY DIRECTOR',580,934,13,'#827b65',330,500)}${certificateSvgText(m.signer2,1020,908,17,'#0b4b32',330,600)}${certificateSvgText('PROGRAM DIRECTOR',1020,934,13,'#827b65',330,500)}${certificateSvgText('SCAN TO VERIFY',1395,940,13,'#56685b',190,500)}</g><rect x="432" y="619" width="736" height="1" fill="#ffffff" fill-opacity=".45"/><rect x="432" y="620" width="736" height="3" fill="#c8a85a" fill-opacity=".9"/>${boxFrames}${certificateQrSvg(m.verifyUrl,1325,780,140)}</svg>`;
   return svg;
  }
  async function certificateImageData(c,id,layout='landscape',scale=2){

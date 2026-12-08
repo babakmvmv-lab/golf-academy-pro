@@ -151,7 +151,7 @@ test('issued certificate HTML matches the reference structure and contains no te
   assert.equal((html.match(/ra-signatures/g) || []).length, 1);
   assert.match(html, /class="ra-cert-signature-image" src="signature-elham\.webp"/);
   assert.match(html, /class="ra-cert-signature-image" src="signature-babak\.webp"/);
-  assert.doesNotMatch(html, /PUTT CLUB GOLF ACADEMY/, 'the supplied background already contains the academy brand');
+  assert.match(html, /PUTT CLUB GOLF ACADEMY/);
   assert.doesNotMatch(html, forbidden);
 });
 
@@ -198,7 +198,7 @@ test('landscape PNG renderer draws the supplied background, QR, signatures and r
   const canvas = api.certificateCanvas(cert, cert.cert_id, 'landscape');
   assert.equal(canvas.width, 1600);
   assert.equal(canvas.height, 1120);
-  assert.equal(canvas.ctx.calls.images.length, 3, 'background and both real signatures must be drawn');
+  assert.equal(canvas.ctx.calls.images.length, 4, 'background, logo and both real signatures must be drawn');
   const backgroundDraw = canvas.ctx.calls.images[0];
   assert.equal(backgroundDraw.length, 5);
   assert.ok(Math.abs(backgroundDraw[3] / backgroundDraw[4] - 1491 / 1055) < 0.000001, 'background aspect ratio must be preserved');
@@ -220,7 +220,7 @@ test('print-resolution PNG renderer scales the whole sheet without changing layo
   const canvas = api.certificateCanvas(cert, cert.cert_id, 'landscape', 3);
   assert.equal(canvas.width, 4800);
   assert.equal(canvas.height, 3360);
-  assert.equal(canvas.ctx.calls.images.length, 3);
+  assert.equal(canvas.ctx.calls.images.length, 4);
 });
 
 test('vector SVG export embeds the certificate background and both signature images', async () => {

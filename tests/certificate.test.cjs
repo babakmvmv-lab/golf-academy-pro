@@ -160,6 +160,25 @@ test('legacy Persian completion titles render in English without changing custom
   assert.equal(api.certificateModel(cert, { certConfig: { title: 'گواهی مربیگری' } }).title, 'گواهی مربیگری');
 });
 
+test('Level 1 rules certificates always show the fixed three-hour course duration', async () => {
+  const api = loadRenderer();
+  const level = { ...cert, course_id: 'puttclub-level-1-rules' };
+  for (const record of [
+    { ...level, issue_type: 'manual', hours: null, display_fields: { hours: false } },
+    { ...level, issue_type: 'manual', hours: 24, display_fields: { hours: true } },
+    { ...level, issue_type: 'exam', hours: 1 },
+    { ...level, issue_type: 'exam', hours: null }
+  ]) {
+    const model = api.certificateModel(record);
+    assert.equal(model.hours, 3);
+    assert.match(api.certificateHtml(model), /3\.00 H \/ 180 MIN/);
+    const svg = await api.certificateSvgData(record, record.cert_id);
+    assert.match(svg, /3\.00 H \/ 180 MIN/);
+  }
+  assert.equal(api.certificateModel({ ...cert, issue_type: 'manual', hours: null, display_fields: { hours: false } }).hours, null);
+  assert.equal(api.certificateModel({ ...cert, issue_type: 'manual', hours: 4, display_fields: { hours: true } }).hours, 4);
+});
+
 test('issued certificate HTML matches the reference structure and contains no test wording', () => {
   const api = loadRenderer();
   const html = api.certificateHtml(api.certificateModel(cert));
